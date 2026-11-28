@@ -1,0 +1,246 @@
+# Verified attributes
+
+PowerFactory attribute names checked in real runs. When you change version,
+run `scripts/validate_two_bus.py` again and update these tables. To explore a
+doubtful name, use `pfauto.attributes.first_attribute` with several
+candidates.
+
+"Test grid" below means a real transmission model of about 50 buses, 40
+two-winding transformers, 7 operation scenarios and around 120 N-1
+contingencies, used to verify the library beyond the two-bus case.
+
+## PowerFactory 2026 SP3
+
+### Load-flow results (verified 2026-11-09)
+
+| Class | Attribute | Meaning |
+|---|---|---|
+| `ElmTerm` | `m:u` | Voltage [pu] |
+| `ElmTerm` | `m:phiu` | Voltage angle [deg] |
+| `ElmLne` | `m:P:bus1`, `m:P:bus2` | P at each end [MW]; positive when flowing out of the bus into the line |
+| `ElmLne` | `m:Q:bus1`, `m:Q:bus2` | Q at each end [Mvar]; same sign convention |
+| `ElmTerm` | `ciEnergized` | 1 = bus energised after the LF |
+| `ElmLne` | `c:loading` | Loading [%] (= I/Inom; 30.08 % in the two-bus case, same as the analytic reference) |
+| `ElmLne` | `m:I:bus1` | Current at end 1 [kA] |
+| `ElmTr2` | `c:loading` | Loading [%] (read without errors on the 40 transformers of the test grid) |
+
+They do not exist in 2026 SP3: `c:loadmax` (ElmLne), `m:Uline` (ElmTerm).
+
+### Loads `ElmLod` (verified 2026-11-09 on the test grid)
+
+| Attribute | Meaning |
+|---|---|
+| `plini`, `qlini` | P [MW] and Q [Mvar]. `qlini` always reflects the effective Q, whatever the input mode |
+| `mode_inp` | Input mode: `DEF` = P and Q; `PC` = P and cos φ |
+| `coslini` | cos φ |
+| `pf_recap` | 0 = inductive, 1 = capacitive |
+| `slini` | S [MVA] |
+
+`plini`, `qlini`, `coslini` and `pf_recap` are stored **per operation
+scenario**; `mode_inp` is grid data, common to all.
+
+### Operation scenarios, SVS, generators and load flow (verified 2026-11-09)
+
+| Class | Attribute / method | Notes |
+|---|---|---|
+| `Application` | `GetActiveScenario()`, `IsScenarioAttribute(cls, attr)` | 1 = the attribute is stored in the scenario |
+| `IntScenario` | `Activate()` | Returns ≠ 0 if it is **already active**: check before calling |
+| `IntScenario` | `Save()` | Without it, changes are lost when switching scenario |
+| `ComLdf` | `iopt_lim` | 1 = respects reactive power limits (see `powerfactory_notes.md`) |
+| `ComLdf` | `iopt_plim` | 1 = respects active power limits |
+| `ElmSvs` | `qmax`, `qmin`, `nxcap`, `c:Qmax`, `c:Qmin`, `m:Q:bus1`, `usetp`, `i_ctrl` | `c:Qmax`/`c:Qmin` = range actually available. `m:Q:bus1` < 0 = **injects** reactive power (deduced from results, not checked in the documentation) |
+| `ElmXnet` | `m:P:bus1` | < 0 = the external grid absorbs, i.e. there is export |
+| `ElmXnet` | `m:Q:bus1`, `usetp` | `usetp` is a scenario attribute. Lowering it reduces the Q supplied by the external grid |
+| `ElmTr2` | `c:nntap` | Tap position **computed** by the LF (`nntap` is the input one and does not change) |
+| `ElmTr2` | `ntrcn`, `t2ldc`, `usetp`, `usp_low`, `usp_up` | Automatic tap control (scenario): enabled, controlled side (0 = HV, 1 = LV), setpoint and band |
+| `TypTr2` | `itapch`, `tap_side`, `dutap`, `nntap0`, `ntpmn`, `ntpmx` | Type taps (common) |
+| `TypTr2` | `strn`, `x1pu`, `r1pu`, `uktr`, `uktrr`, `pcutr`, `xtor` | In the test grid the impedance is given in p.u. (x1pu = 0.11, r1pu = 0.002). To resize, **change only `strn`**: PF recomputes `pcutr`. **Do not write `pcutr` by hand**: on 2026-11-09 it left `uktr`/`x1pu` at 0 and no LF converged |
+| `ElmSym` | `q_min`, `q_max` (pu of Sn), `iqtype` | Q limits per scenario; `iqtype = 0` = use the element's own |
+| `ElmSvs` | `qmax` = TCR Q (> 0), `qmin` = Q **per capacitor** (< 0), `nxcap` = number of capacitors | Capacitive capability = `nxcap` × \|`qmin`\| |
+| `ElmGenstat` | `sgn`, `cosn`, `P_max`, `mode_inp`, `ngnum` | Common (not scenario). `P_max` = sgn·cosn. `iopt_plim` **does not exist** in `ElmGenstat` (2026-11-10): the P limit is the `ComLdf` option |
+| `ElmGenstat` | `outserv`, `pgini`, `av_mode`, `qgini`, `cosgini`, `pf_recap`, `q_min`, `q_max`, `usetp` | Per scenario (`IsScenarioAttribute` = 1, 2026-11-10). cos φ = 1: `av_mode = constq`, `qgini = 0`, `cosgini = 1` |
+| `ElmGenstat` | `q_min`, `q_max` (p.u. of `sgn`), `cQ_min`, `cQ_max` (Mvar = q·sgn), `Qmin_a`, `Qmax_a` (effective limits, Mvar), `pQlimType` (IntQlim, capability curve; `None` = fixed limits) | Verified 2026-11-10. With `av_mode = constv` and `iopt_lim = 1` the LF respects `q_min`/`q_max` (the RES stay at ±tan(acos 0.95)·P). `iqtype`, `iQlim` do not exist |
+| `IntScenario` | `GetProjectFolder("scen").AddCopy(scen, name)` | Creates a scenario that copies another one with all its data (2026-11-10) |
+| `ElmSym` | `pgini` | PF stores 0 as 1e-10: compare with an absolute tolerance |
+| `ElmSym` | `av_mode` (`constv`/`constq`), `ip_ctrl`, `pgini`, `qgini`, `usetp` | per scenario |
+| `StaSwitch` | `on_off` | per scenario |
+
+Does not exist: `ElmSym.i_mot` as a scenario attribute (returns 0 in
+`IsScenarioAttribute`). `GetAvailableAttributesAsJson` fails if given `None`
+arguments.
+
+Writing with `SetAttribute` in engine mode: `mode_inp = "PC"`, `coslini` and
+`pf_recap` are applied, `qlini` is recomputed immediately and the change
+persists in the project. Checked by reading it again from another process.
+
+### Contingency Analysis (verified 2026-11-10 on the two-bus case and the test grid)
+
+| Class | Attribute / method | Notes |
+|---|---|---|
+| `ComNmink` | `iopt_cmd` | **1** = creates the contingencies as `ComOutage` inside the `ComSimoutage`. 0 and 2 create *fault cases* (`IntEvt` with `EvtShc`) in Library\Operational Library\Faults; 3 creates nothing |
+| `ComNmink` | `iopt_lne`, `iopt_sym`, `iopt_trf`, `iopt_scap`, `iopt_sreac` | Classes that are tripped. `iopt_sym` includes `ElmGenstat` |
+| `ComNmink` | `iopt_n1`, `iopt_n2`, `iopt_nc`, `optSel` (0 = whole system), `sel_user`, `cntNameDef` | `Execute()` returns 0. **It also generates out-of-service elements**: they must be filtered out. `GenerateContingenciesForAnalysis()` returns 1 and creates nothing; `GetAll()` fails |
+| `ComOutage` | `Elms` | List of elements it trips (an attribute, not a method). Holds `None` if the element was deleted |
+| `ComOutage` | `Execute()` | Computes **that** contingency and leaves the results in memory. **It also returns 0 when the LF does not converge** (2026-11-13: it leaves meaningless results, loadings of 641588 %); check convergence with `app.IsLdfValid()` (1 = valid, 0 = did not converge; matches the *Non Convergent Cases* of the native analysis). It does not modify the grid: the tripped element keeps `outserv = 0`, but has no `c:loading`. A later `ComLdf` returns the base case |
+| `ComOutage` | `SetObjs(list)`, `number`, `outserv` (= "Not analysed") | `sim.CreateObject("ComOutage", name)` + `SetObjs` creates a custom contingency |
+| `ComSimoutage` | `Execute()`, `p_rescnt` (ElmRes), `loadmax`, `vlmin`, `vlmax` | **Recording** limits of the ElmRes (80 %, 0.95 and 1.05 by default). `AddCntcy` expects a `ComOutage`, not an element. `nrProcessedCnt`, `nrCntIslanding`… cannot be read |
+| `ElmRes` (contingencies) | `Load()`, `GetNumberOfRows()`, `FindColumn(obj, var)`, `FindColumn("b:number")`, `GetValue(row, col)[1]` | One row per contingency; `b:number` = `ComOutage.number`. Whatever does not exceed the recording limits is 1e35 |
+| `ElmTerm` | `b:ipat` | Island index after the calculation |
+
+**Islands with generation only:** if a contingency leaves a generator alone on
+its bus (outage of a single step-up transformer), PF keeps that island
+energised with the generator at its P setpoint and solves the main grid **as
+if its power were still arriving** (the interconnection flow does not change).
+The native analysis does not detect it either. With the transformer really out
+of service, or tripping transformer and generator together, the main grid does
+lose that generation. That is why `analysis/n1` recomputes those contingencies
+tripping the generator too.
+
+In a normal `ComLdf`, an island with generation only shows `ciEnergized = 1`
+and `m:u = 0`.
+
+In the test grid, with some setpoints the native analysis did **not
+converge** in 7 of those contingencies ("could not be analysed"). Adopted
+solution: the step-up contingency also trips its generator
+(`ComOutage.SetObjs([trafo, gen])`); then all of them converge.
+
+`ComCntreport` ("Contingency Analysis Tabular Reports", in the study case):
+filters `iopt_maxl` (loading threshold, 80 %), `iopt_vmin`/`iopt_vmax`
+(0.95/1.05); reports `iopt_ml` (worst loadings), `iopt_lv`,
+`iopt_vcl`/`iopt_vcv` (violations per case), `iopt_mml`/`iopt_mmu`
+(min./max. voltage), `iopt_nc` (non-convergent cases); `p_rescnt` = ElmRes of
+the analysis. Read 2026-11-10.
+
+Read without errors on the test grid for the component tables (2026-11-10):
+`TypLne.rline`, `xline`, `bline`, `uline`, `sline`; `TypTr2.uktr`, `pcutr`,
+`dutap`, `ntpmn`, `ntpmx`; `TypSym.sgn`, `cosn`, `ugn`; `ElmSym.av_mode`,
+`q_min`, `q_max`, `ngnum`; `ElmXnet.bustp`, `snss`; `ElmSvs.i_ctrl`.
+
+`ComCntreport.iopt_mde`: 0 = report as text in the output window (works in
+engine mode and is read with `GetOutputWindow().GetContent()`); 1 = table
+window (GUI only; in engine mode it writes nothing); 2 is not valid. Verified
+2026-11-10.
+
+`app.GetOutputWindow()` works in engine mode: `Clear()` and `GetContent()`
+(list of lines of the output window, e.g. the Contingency Analysis log).
+Verified 2026-11-10.
+
+### Export to pandapower (verified 2026-11-10 on the test grid, 7 scenarios)
+
+`pfauto.export.pandapower_net` reproduces the PF load flow without differences
+(losses, U, loadings and exchange with the external grid) in the 7 scenarios.
+Read with a value:
+
+| Class | Attributes | Notes |
+|---|---|---|
+| `TypLne` | `cline` [µF/km], `gline`, `frnom` | `cline` = `bline`/(2π f) |
+| `ElmLne` | `fline` | Ampacity derating factor (1.0) |
+| `TypTr2` | `nt2ag`, `vecgrp`, `tr2cn_h`, `tr2cn_l`, `tap_side`, `nntap0`, `pfe`, `curmg`, `phitr`, `uk0tr` | `nt2ag` × 30° = phase shift (YNd1 → 30°). `tap_side` 0 = HV |
+| `ElmTr2` | `c:nntap` | Tap computed by the LF (may differ from `nntap`) |
+| `ElmSym` | `c:Qmin`, `c:Qmax` [Mvar] | = `q_min`·Sn·ngnum (`q_min`/`q_max` of the element in pu; those of the type are ±1) |
+| `ElmGenstat` | `c:Qmin`, `c:Qmax`, `q_min`, `q_max` (pu of `sgn`), `ddroop`, `mode_inp` | `c:` only when in service |
+| `ElmSvs` | `c:Qmin`, `c:Qmax` | Depend on U²: 50·u² Mvar for a 50 Mvar SVS |
+| `ElmXnet` | `cQ_min`, `cQ_max` (±9999), `uset_mode` | No Q limits of its own |
+| `ElmNet` | `c:LossP`, `c:LossQ`, `c:GenP`, `c:LoadP` | Total losses after the LF (in `Grid` and `Summary Grid`) |
+| `ComLdf` | `iopt_plim` (1), `iopt_at` (1) | P limits active and automatic taps |
+| `StaSwitch` | `on_off` | Cubicle switch (1 = closed). Per scenario: in one scenario of the test grid 5 were open at a generation site. They must be read in addition to `outserv` |
+| `StaCubic` | `obj_id`, `cterm`; `sw.GetParent()` = cubicle | Element and bus of the switch |
+
+### Input parameters used to build the two-bus case (verified 2026-11-09)
+
+| Class | Attributes |
+|---|---|
+| `ElmNet` | `frnom` |
+| `ElmTerm` | `uknom`, `iUsage` |
+| `TypLne` | `uline`, `sline`, `nlnph`, `nneutral`, `rline`, `xline`, `cline`, `bline` |
+| `ElmLne` | `typ_id`, `dline`, `bus1`, `bus2` |
+| `ElmXnet` | `bus1`, `bustp`, `usetp`, `phiini`, `snss` |
+| `ElmLod` | `bus1`, `plini`, `qlini` |
+| `ComLdf` | `iopt_net` |
+
+### Export to JSON (verified 2026-11-09 with the two-bus case)
+
+They returned a value (not `None`) when exporting the two-bus project:
+
+`GPSlat`, `GPSlon` and `outserv` (ElmTerm); `nlnum` and `outserv` (ElmLne);
+`cohl_` (TypLne); `cterm` (StaCubic); `outserv` (ElmLod, ElmXnet).
+
+### Quasi-dynamic simulation (`ComStatsim`), verified 2026-11-18
+
+The licence used includes Quasi-Dynamic Simulation, OPF and short circuit
+(`scripts/explore_commands.py` checks yours). `GetAttributes()` fails on these
+objects; names are found with `HasAttribute` + `GetAttributeDescription`.
+
+| Class | Attribute / method | Notes |
+|---|---|---|
+| `ComStatsim` | `calcPeriod` | 0 = one day, 1 = one month, 2 = one year (of 1970, ignoring `startTime`), **4 = user period**; 5 is not valid |
+| `ComStatsim` | `startTime`, `endTime` | Seconds since 1970 in UTC; `endTime` is **not included** (00:00-23:00 -> 23 instants) |
+| `ComStatsim` | `stepSize`, `stepUnit` | `stepUnit`: 0 s, 1 min, **2 h**, 3 days... |
+| `ComStatsim` | `results` (ElmRes), `iopt_net` | `results` is `None` until the first run. It uses the options of the study case `ComLdf` (with `iopt_lim = 1` it gives the same as a manual LF at a single instant) |
+| `ElmRes` (QDS) | `AddVariable(obj, var)` (0 = ok), `GetNumberOfColumns`, `GetObject(c)`, `GetVariable(c)`, `GetValue(r, -1)` = time | By default: `b:number`, `b:noconv`, `c:umin`/`c:umax`/`c:Maxloading`/`c:LoadP` of each ElmNet, `m:u` of the buses, `c:loading` of the branches, `m:P:bus1` of generators and external grid. **The grid's `c:Maxloading` is not the maximum loading of lines and transformers** (85.4 % with lines and transformers at 71.5 %): use the `c:loading` of each branch |
+| `IntCase` | `iStudyTime` | Seconds since 1970. QDS leaves it at the last instant: restore it |
+| `ChaTime` | `source` (0 = table), `usage` (0 = %, 1 = relative, **2 = absolute**), `repeat` (0 daily, 1 weekly, 2 monthly, **3 yearly**), `cunit` (with `repeat = 3`: **0 = hours**, 1 days, 2 weeks, 3 months), `stepSize`, `vector`, `approx`, `iopt_stamp`, `f_name` | PF fixes the length of `vector` (yearly hourly: 8784) and `SetAttribute("vector", list)` **only accepts that length** |
+| `ChaRef` | `typ_id` | Inside the element, named after the parameter (`plini`, `pgini`) |
+
+- **Hour of the year:** PF evaluates the ChaTime in fixed local time UTC+1,
+  without daylight saving: at UTC instant t it uses
+  `vector[hour_of_year_UTC(t) + 1]`, with a real 365-day year. Checked in
+  January, at the March clock change, in July and on 31 December.
+- Relative `plini` on `PC` loads: Q follows the cos phi. Absolute `pgini` on
+  `ElmSym` and `ElmGenstat`: correct.
+- **A ChaTime on `outserv` has no effect** (the out-of-service unit stays out).
+- A ChaTime on `usetp` works on `ElmSym` (constv), `ElmXnet` and `ElmSvs`. On
+  `qgini` of a constq `ElmSym` with `mode_inp = "PC"` (and P = 0) it **has no
+  effect** (nor on `sgini` or `cosgini`); with `mode_inp = "PQ"` it does.
+- Single instants: QDS = manual LF (differences < 0.05 MW / 0.05 Mvar). On
+  consecutive days, QDS **carries the state of the previous hour**
+  (`ComLdf.iopt_noinit = 0` in a normal LF): from the 2nd hour on, the
+  interconnection Q differs by tens of Mvar in normal hours and much more near
+  voltage collapse.
+
+### Optimal power flow (`ComOpf`), 2026-11-18
+
+| Class | Attribute | Notes |
+|---|---|---|
+| `ComOpf` | `iopt_obj` (`"los"` = minimum losses), `iopt_ACDC` (0 = AC), `iopt_pd`/`iopt_qd` (generator P/Q controls), `iopt_trf` (taps), `iopt_sht` (shunts), `iopt_brnch`/`iopt_bus`/`iopt_genP`/`iopt_genQ` (constraints), `iopt_add` (boundary flows), `iInit`, `solver` (0 standard, 1 Ipopt), `iopt_show` | In the test grid: `los`, generator P and Q, all constraints except boundary, no taps. `Execute()` = 1 if there is no solution ("Interior point algorithm failed") |
+| `ElmSym`, `ElmGenstat`, `ElmXnet` | `ictpg`, `ictqg` (the OPF controls P / Q), `Pmin_uc`/`Pmax_uc` + `iOPFCPmin`/`iOPFCPmax` (operating P limits), `iOPFCQmin`/`iOPFCQmax` | All 0 by default. Q limits: `q_min`/`q_max` (pu) on `ElmSym`/`ElmGenstat`; on `ElmXnet` they are **`cQ_min`/`cQ_max` (Mvar)** (its `q_min`/`q_max` are something else, 0/100) |
+| `ElmSym` | `costp` | Cost per MW (0) |
+| `ElmLne`, `ElmTr2` | `maxload` | Maximum loading for the OPF (%, 100 by default) |
+| `ElmTerm` | `vmin`, `vmax` | OPF voltage limits (0 / 1.05 by default) |
+| `ElmSvs` | `iOPFCQmin`/`iOPFCQmax` | **With them at 1 the OPF never converges** (warnings "Repeated reactive power limitation... Q orientation"): leave them at 0 |
+
+### Short circuit (`ComShc`), 2026-11-18
+
+Results on `ElmTerm`: `m:Ikss` (kA), `m:Skss` (MVA), `m:ip`, `m:Ib`, `m:Sb`,
+`m:Ith`, `m:R`, `m:X` (ohm). With the default options on the two-bus case
+(c = 1.1; R/X of the external grid 0.1): Ik'' = 26.24 kA (bus 1) and
+3.004 kA (bus 2), the same as `reference.analytic.ik_two_bus`. Command options
+not verified yet.
+
+### Pending verification
+
+- `ComShc` options (method, fault type, max/min current, all buses) and
+  `ComOpf` options (`IEC_MAX_OPTIONS` and `LOSS_OPTIONS` are empty: the study
+  case options are used).
+- `ElmSvs.qsetp` (setpoint snapshot, read with `get()`).
+- Writing `plini` on a load with `mode_inp = "PC"`: check that PF recomputes
+  `qlini` (quasi-dynamic).
+- `ElmShnt` attributes used by `pfauto.export.grid_json` (the test grid has
+  none). They are read with `get()`, which silently returns `None` if the name
+  does not exist, so check the JSON exported from a grid that has them. The
+  rest (`bushv`, `buslv`, `ntnum`, `strn`, `utrn_h`, `utrn_l`, `sgn`, `ngnum`,
+  `pgini`, `qgini`, `ElmSvs`) was verified on 2026-11-10 with the pandapower
+  export, which reproduces the PF load flow.
+
+## Single-line diagram (IntGrfnet / IntGrf / IntGrfcon), verified 2026-11-11
+
+| Class | Attribute | Notes |
+|---|---|---|
+| `IntGrfnet` | `pDataFolder` | Diagrams in the "Diagrams" folder; inside, `Layers` and `Settings` (`SetGrfpage` "Format") |
+| `IntGrf` | `pDataObj`, `sSymNam`, `rCenterX`, `rCenterY`, `iRot`, `rSizeX`, `rSizeY`, `iLevel`, `iVis` | `sSymNam`: `TermStrip`/`PointTerm` (buses), `d_lin`, `d_tr2`, `d_load`, `d_symg`, `d_genstat`, `d_svs`, `d_net`. Half-width of a `TermStrip` = `rSizeX` × 13.125. Grid 4.375. **y grows upwards** |
+| `IntGrfcon` | `iDatConNr`, `points` | `points` = real polyline `[[x, y], ...]` (from the symbol terminal to the bus); `iDatConNr` 0 = `bus1`/`bushv`. **`rX`/`rY` are a view padded to 20 with −1: writing them creates points (−1, −1)**; always write `points` |
+| `iRot` | — | Two ports (`d_lin`, `d_tr2`): `atan2(dx, −dy)` towards connection 1 (in `d_lin` the first point is the centre). One port: that formula on the terminal + 180 |
+| `SetVitxt` | `chars`, `iLines`, `format`, `center_x`, `center_y`, `rotate`, `iKeepPos`, `iBoxRefPt` | Labels, children of the `IntGrf`; they move with the symbol. **Verified 2026-11-26:** the name label is called `Label<sSymNam>` (`Labeld_lin`, `LabelTermStrip`, `Labeld_tr2`...), with `format` = `Grf\Label.IntFormsel`; result boxes are `ResElm...` (`Grf\Result`). `chars` = visible characters: PF cuts the name and adds ".." ("OHL132 Ab.." with 9). The default label is in `\Sys\Lib\Grf\Symbols\SGL\<sSymNam>.IntSym` (d_lin 9, d_tr2 9, TermStrip 12, d_symg 9); the `IntGrf` only has its own `SetVitxt` (with the same name, which replaces it) if it was edited by hand. `app` has no `SearchObject`: use `app.GetGlobalLibrary().GetParent().SearchObject(path)`. Copying the symbol's label with `IntGrf.AddCopy(...)` and changing `chars` widens the label without moving it (`scripts/fit_labels.py`). Position (verified with the exported PDF, 2026-11-26): diagram coordinates in mm from the lower-left corner of the sheet (A1 PDF: x = 2.8346·x, y = 1683.8 − 2.8346·y); `center_x/center_y` in sheet mm with y upwards, except on `d_lin` with `iRot` 90/270, where they are rotated (Δx_pdf = 2.8346·Δcy, Δy_pdf = 2.8346·Δcx) |
+
+In engine mode `app.GetGraphicsBoard()` returns `None`: the diagram cannot be
+exported to an image.

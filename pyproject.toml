@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pfauto"
+version = "0.2.0"
+description = "Automation of DIgSILENT PowerFactory 2026 SP3 through its Python API, mainly in engine mode"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+# powerfactory.pyd is compiled for one specific Python version (3.12).
+requires-python = ">=3.12,<3.13"
+dependencies = ["pandas>=2", "openpyxl>=3", "matplotlib>=3.8"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+# Export to pandapower (scripts/export_pandapower.py)
+pp = ["pandapower>=3"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+markers = [
+    "integration: needs PowerFactory installed and an available licence",
+]

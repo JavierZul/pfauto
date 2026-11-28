@@ -1,0 +1,95 @@
+# Example configuration of pfauto. Copy it to config/settings.toml (ignored by
+# git) and adapt it; while config/settings.toml does not exist, this file is used.
+# Relative paths are resolved from the repository root. Missing sections take
+# the defaults of src/pfauto/config.py; a limit or requirement that is not set
+# is not checked.
+
+[powerfactory]
+# Installation folder. When changing PowerFactory version only this line has
+# to change (and python_version if the new one ships another folder).
+install_dir = 'C:\Program Files\DIgSILENT\PowerFactory 2026 SP3'
+# Python\<version> subfolder with powerfactory.pyd. It must match the version
+# of the interpreter that runs the scripts (3.12).
+python_version = "3.12"
+
+[paths]
+output = "output"
+
+[limits]
+# Normal operation
+u_min_pu = 0.95
+u_max_pu = 1.05
+loading_max_pct = 100.0     # above this value: OVERLOAD in normal operation
+# Optional (not checked unless set):
+# cosphi_gen_min = 0.9          # below: LOW_PF in synchronous machines (ElmSym)
+# cosphi_res_min = 0.95         # below: LOW_PF in RES (ElmGenstat)
+# interconnection_p_mw = 800.0  # |P| through each external grid above: OVER_P
+# interconnection_q_mvar = 200.0  # |Q| through each external grid above: OVER_Q
+# N-1: unlimited-time ranges of the SO GL (Regulation (EU) 2017/1485, annex
+# II, Continental Europe): 0.90-1.118 pu at 110-300 kV (here 0.90-1.10) and
+# 0.90-1.05 pu at 300-400 kV.
+loading_max_n1_pct = 100.0
+kv_ehv = 300.0              # buses at this level or above use the *_ehv limits
+u_min_n1_pu = 0.90
+u_max_n1_pu = 1.10
+u_min_n1_ehv_pu = 0.90
+u_max_n1_ehv_pu = 1.05
+
+[protection]
+# PowerFactory projects the scripts never modify, or only with --confirm, and
+# single-line diagrams (IntGrfnet) that are never modified in any project.
+never = []                  # e.g. ["My grid - original"]
+confirm = []                # e.g. ["My grid"]
+diagrams = []               # e.g. ["Grid"]
+
+[short_circuit]
+# Assumed breaking capacity of the circuit breakers (kA) per voltage level
+# (typical switchgear values). A bus uses the one of the closest level within
+# tol_kv_pct.
+tol_kv_pct = 10.0
+[short_circuit.breaking_capacity_ka]
+"20" = 100.0
+"132" = 31.5
+"400" = 50.0
+
+# --- Optional sections (examples) --------------------------------------------
+#
+# [technologies]                # technology of each generator from its name
+# prefixes = { "Gen Coal" = "coal", "Gen Hydro" = "hydro", "Wind " = "wind", "PV " = "solar" }
+# min_stable_fraction = { coal = 0.40, hydro = 0.10 }   # fraction of P max
+#
+# [demand]                      # check_demand.py
+# scenarios_mw = [2000.0, 4000.0, 6000.0]
+# residential_share = 0.70
+# cosphi_residential = 0.98
+# cosphi_industrial = 0.90
+# industrial_pattern = "Ind"    # a load is industrial if its name contains this
+#
+# [design]                      # check_design.py
+# max_buses = 50
+# corridor_kv = 132.0
+# min_corridor_km = 200.0
+# min_cable_km = 100.0
+# min_line_km = 15.0
+# min_step_up_ratio = 1.20
+# min_residential_nodes = 8
+# min_industrial_nodes = 4
+# separate_load_and_generation = true
+# n_interconnections = 1
+#
+# [res]                         # installed capacity of the RES (ElmGenstat)
+# cosphi_min_q = 0.95           # minimum cos phi of the RES in opf_hours.py
+# [res.sites]
+# "Wind East" = { technology = "wind", mw = 500.0 }
+#
+# [series]                      # quasi_dynamic.py (hourly series)
+# year = 2018
+# load_country = "ES"           # ENTSO-E country code (or load_csv = "my_load.csv")
+# mean_load_mw = 4000.0
+# [series.coordinates]          # (lat, lon) of each plant of [res.sites]
+# "Wind East" = [45.0, 10.0]
+#
+# [quasi_dynamic]
+# merit_order = ["hydro", "coal"]
+# [quasi_dynamic.max_mw]        # maximum P per unit in the dispatch
+# "Gen Hydro North" = 600.0

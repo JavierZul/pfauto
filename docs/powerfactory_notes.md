@@ -1,0 +1,92 @@
+# PowerFactory notes
+
+Behaviour of PowerFactory 2026 SP3 learned while building pfauto. Attribute
+names are in `verified_attributes.md`; this file collects the traps that are
+not obvious from the documentation.
+
+## Environment
+
+- **Python 3.12 only.** `powerfactory.pyd` (in
+  `<install_dir>\Python\3.12`) is a compiled module for that version; the
+  folder contains the module, not an interpreter. `connection.connect()`
+  checks the version and fails with a clear message.
+- **Error 4002 in `GetApplicationExt()`** means the PowerFactory GUI is open,
+  even with no project loaded. Close it completely. Do not kill the process:
+  it may hold unsaved changes.
+- **No licence**: `connect()` raises `RuntimeError` with "No PowerFactory
+  licence found". With a network licence this usually means no VPN / no
+  access to the licence server, or the GUI holding the licence.
+- **Recycle bin**: `Delete()` moves projects to the PF recycle bin, so every
+  run of `validate_two_bus.py` leaves a copy there.
+- **Embedded GUI interpreter** (ComPython) keeps imported modules between
+  runs: scripts in `scripts/gui/` remove `pfauto.*` from `sys.modules` so that
+  code changes apply without restarting PF.
+- **No graphics board in engine mode**: `app.GetGraphicsBoard()` returns
+  `None`; diagrams cannot be exported to PDF/images from a script. Export them
+  from the GUI.
+
+## Load flow
+
+- **Keep `ComLdf.iopt_lim = 1`** (respect reactive power limits). With 0,
+  SVS and generators exceed their Q limits silently: in a test grid, ±50 Mvar
+  SVS ended up supplying more than 700 Mvar and every check looked fine
+  without being so.
+- **Transformer voltage setpoints**: the regulator band is `usp_low` /
+  `usp_up`. When changing `usetp`, move the band too; otherwise the setpoint
+  can fall outside its own band and the LF does not converge. Transformers
+  and SVS regulating the same area should share the same setpoint.
+- **Several machines in `constv` on the same bus** (for example synchronous
+  condensers) may not converge: keep one in voltage control and the others
+  with fixed Q.
+- **Resizing a transformer type**: change only `strn`. Writing `pcutr` by
+  hand left `uktr`/`x1pu` at 0 and no load flow converged.
+- `ElmSym.pgini = 0` is stored as 1e-10: compare with a tolerance.
+- Power sign convention: P and Q are positive when flowing out of the bus
+  into the element (`m:P:bus1`). Losses of a branch = `m:P:bus1 + m:P:bus2`.
+
+## Operation scenarios
+
+- Loads, dispatch, `outserv` and switches are stored **per scenario**; line
+  types, lengths and the load input mode (`mode_inp`) are common.
+- `IntScenario.Activate()` returns an error if the scenario is already active:
+  `project.iter_scenarios()` and `activate_scenario()` handle it.
+- After writing scenario data call `project.save_active_scenario(app)`.
+- **Unsaved changes are NOT reliably discarded** when switching scenario: a
+  scenario was left with the last variant tried. Do not rely on discarding;
+  `models.temporary.temporary_changes()` restores by writing the old values
+  back.
+- Switches (`StaSwitch.on_off`) are scenario data and must be read in
+  addition to `outserv` (an element "in service" may be disconnected by an
+  open cubicle switch).
+
+## Contingency analysis (N-1)
+
+- `ComNmink` with `iopt_cmd = 1` creates one `ComOutage` per element, **also
+  for elements out of service**. `prepare_contingencies` filters them. Do not
+  regenerate contingencies from the GUI (Execute in Contingency Definition):
+  it creates them for out-of-service elements too.
+- `ComOutage.Execute()` returns 0 even when the load flow does not converge:
+  check `app.IsLdfValid()`.
+- **Outage of a single step-up transformer**: PF leaves the generator alone on
+  its bus and keeps that island energised; the main grid is solved as if the
+  generator's power were still arriving, or the case does not converge.
+  Losing the only step-up is equivalent to losing the plant, so
+  `prepare_contingencies` adds to the transformer contingency the generators
+  it isolates (`isolated_generators`).
+- A generating unit modelled as one element with several parallel units
+  (`ngnum`, `nlnum` = 2) is tripped as a whole. To study N-1 per circuit or
+  per unit, model each line or unit as a separate element.
+
+## Single-line diagram
+
+- Creating `IntGrfnet` / `IntGrf` / `IntGrfcon` from scratch does not work
+  reliably: do not try. Moving the symbols that already exist does work
+  (`rCenterX/Y`, `iRot`, `rSizeX`, `points`, `sSymNam`).
+- Write the polyline through `points`; writing `rX`/`rY` creates points at
+  (−1, −1).
+- Diagram coordinates have y pointing up.
+- Name labels are cut to 9-12 characters by default ("OHL132 Ab.."):
+  `scripts/fit_labels.py` widens them to the full name.
+- `reinforcements` functions change the grid only: when moving or deleting an
+  element the old symbol stays in the diagram and has to be removed by hand
+  (graphic object only).
