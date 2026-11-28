@@ -1,7 +1,7 @@
 # Verified attributes
 
 PowerFactory attribute names checked in real runs. When you change version,
-run `scripts/validate_two_bus.py` again and update these tables. To explore a
+run `pfauto validate-two-bus` again and update these tables. To explore a
 doubtful name, use `pfauto.attributes.first_attribute` with several
 candidates.
 
@@ -168,7 +168,7 @@ They returned a value (not `None`) when exporting the two-bus project:
 ### Quasi-dynamic simulation (`ComStatsim`), verified 2026-11-18
 
 The licence used includes Quasi-Dynamic Simulation, OPF and short circuit
-(`scripts/explore_commands.py` checks yours). `GetAttributes()` fails on these
+(`pfauto explore-commands` checks yours). `GetAttributes()` fails on these
 objects; names are found with `HasAttribute` + `GetAttributeDescription`.
 
 | Class | Attribute / method | Notes |
@@ -240,7 +240,7 @@ not verified yet.
 | `IntGrf` | `pDataObj`, `sSymNam`, `rCenterX`, `rCenterY`, `iRot`, `rSizeX`, `rSizeY`, `iLevel`, `iVis` | `sSymNam`: `TermStrip`/`PointTerm` (buses), `d_lin`, `d_tr2`, `d_load`, `d_symg`, `d_genstat`, `d_svs`, `d_net`. Half-width of a `TermStrip` = `rSizeX` × 13.125. Grid 4.375. **y grows upwards** |
 | `IntGrfcon` | `iDatConNr`, `points` | `points` = real polyline `[[x, y], ...]` (from the symbol terminal to the bus); `iDatConNr` 0 = `bus1`/`bushv`. **`rX`/`rY` are a view padded to 20 with −1: writing them creates points (−1, −1)**; always write `points` |
 | `iRot` | — | Two ports (`d_lin`, `d_tr2`): `atan2(dx, −dy)` towards connection 1 (in `d_lin` the first point is the centre). One port: that formula on the terminal + 180 |
-| `SetVitxt` | `chars`, `iLines`, `format`, `center_x`, `center_y`, `rotate`, `iKeepPos`, `iBoxRefPt` | Labels, children of the `IntGrf`; they move with the symbol. **Verified 2026-11-26:** the name label is called `Label<sSymNam>` (`Labeld_lin`, `LabelTermStrip`, `Labeld_tr2`...), with `format` = `Grf\Label.IntFormsel`; result boxes are `ResElm...` (`Grf\Result`). `chars` = visible characters: PF cuts the name and adds ".." ("OHL132 Ab.." with 9). The default label is in `\Sys\Lib\Grf\Symbols\SGL\<sSymNam>.IntSym` (d_lin 9, d_tr2 9, TermStrip 12, d_symg 9); the `IntGrf` only has its own `SetVitxt` (with the same name, which replaces it) if it was edited by hand. `app` has no `SearchObject`: use `app.GetGlobalLibrary().GetParent().SearchObject(path)`. Copying the symbol's label with `IntGrf.AddCopy(...)` and changing `chars` widens the label without moving it (`scripts/fit_labels.py`). Position (verified with the exported PDF, 2026-11-26): diagram coordinates in mm from the lower-left corner of the sheet (A1 PDF: x = 2.8346·x, y = 1683.8 − 2.8346·y); `center_x/center_y` in sheet mm with y upwards, except on `d_lin` with `iRot` 90/270, where they are rotated (Δx_pdf = 2.8346·Δcy, Δy_pdf = 2.8346·Δcx) |
+| `SetVitxt` | `chars`, `iLines`, `format`, `center_x`, `center_y`, `rotate`, `iKeepPos`, `iBoxRefPt` | Labels, children of the `IntGrf`; they move with the symbol. **Verified 2026-11-26:** the name label is called `Label<sSymNam>` (`Labeld_lin`, `LabelTermStrip`, `Labeld_tr2`...), with `format` = `Grf\Label.IntFormsel`; result boxes are `ResElm...` (`Grf\Result`). `chars` = visible characters: PF cuts the name and adds ".." ("OHL132 Ab.." with 9). The default label is in `\Sys\Lib\Grf\Symbols\SGL\<sSymNam>.IntSym` (d_lin 9, d_tr2 9, TermStrip 12, d_symg 9); the `IntGrf` only has its own `SetVitxt` (with the same name, which replaces it) if it was edited by hand. `app` has no `SearchObject`: use `app.GetGlobalLibrary().GetParent().SearchObject(path)`. Copying the symbol's label with `IntGrf.AddCopy(...)` and changing `chars` widens the label without moving it (`pfauto fit-labels`). Position (verified with the exported PDF, 2026-11-26): diagram coordinates in mm from the lower-left corner of the sheet (A1 PDF: x = 2.8346·x, y = 1683.8 − 2.8346·y); `center_x/center_y` in sheet mm with y upwards, except on `d_lin` with `iRot` 90/270, where they are rotated (Δx_pdf = 2.8346·Δcy, Δy_pdf = 2.8346·Δcx) |
 
 In engine mode `app.GetGraphicsBoard()` returns `None`: the diagram cannot be
 exported to an image.

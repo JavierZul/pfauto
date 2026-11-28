@@ -7,7 +7,7 @@ OVER_BREAKING (Ik'' > breaking capacity), NO_RATING (level without a
 configured breaking capacity).
 
 TO BE VERIFIED: the names in `ATTRS` (usual PF candidates);
-`explore_commands.py` checks them on the two-bus case.
+`pfauto explore-commands` checks them on the two-bus case.
 """
 
 from __future__ import annotations

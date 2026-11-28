@@ -2,9 +2,9 @@
 
 Usage (PowerFactory GUI closed, licence available):
 
-    python scripts/check_demand.py --project "MyProject" [--study-case "Case"] [--demand 6000]
-    python scripts/check_demand.py --project "MyProject" --scenario "Scenario A"
-    python scripts/check_demand.py --project "MyProject" --all-scenarios [--fix]
+    pfauto check-demand --project "MyProject" [--study-case "Case"] [--demand 6000]
+    pfauto check-demand --project "MyProject" --scenario "Scenario A"
+    pfauto check-demand --project "MyProject" --all-scenarios [--fix]
 
 Without --scenario or --all-scenarios the active scenario is checked. What
 is checked comes from [demand] of config/settings.toml (only what is set).
@@ -16,19 +16,15 @@ output/demand_fixes_<date>.csv so that it can be undone.
 Exit code: 0 if everything matches, 2 if there are problems, 1 on error.
 """
 
-import argparse
 import sys
 from datetime import datetime
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+import pandas as pd
 
-import pandas as pd  # noqa: E402
-
-from pfauto import cli, config  # noqa: E402
-from pfauto.analysis.demand import check_demand, fix_cosphi  # noqa: E402
-from pfauto.attributes import name_of  # noqa: E402
-from pfauto.project import save_active_scenario  # noqa: E402
+from pfauto import cli, config
+from pfauto.analysis.demand import check_demand, fix_cosphi
+from pfauto.attributes import name_of
+from pfauto.project import save_active_scenario
 
 
 def show(res, detail: bool) -> None:
@@ -64,8 +60,8 @@ def review(app, spec, args, detail: bool) -> tuple[bool, pd.DataFrame]:
     return res.ok, changes
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+def main(argv: list[str] | None = None) -> int:
+    parser = cli.command_parser(__name__, __doc__)
     cli.add_project_args(parser)
     cli.add_scenario_args(parser, help="operation scenario to check (repeatable)",
                           all_scenarios_help="check every operation scenario of the project")
@@ -73,7 +69,7 @@ def main() -> int:
                         help="expected demand in MW (default: any of [demand].scenarios_mw)")
     parser.add_argument("--fix", action="store_true",
                         help="fix the cos phi of the loads that do not match and save")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     cfg = config.load()
     spec = config.demand(cfg)

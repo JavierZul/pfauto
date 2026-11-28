@@ -19,7 +19,7 @@ not obvious from the documentation.
 - **Recycle bin**: `Delete()` moves projects to the PF recycle bin (the
   user's `RecBin` folder), each inside an `IntRecycle` entry; deleting that
   entry removes it for good (`project.purge_from_recycle_bin`, used by
-  `validate_two_bus.py` so that it does not leave copies).
+  `pfauto validate-two-bus` so that it does not leave copies).
 - **Embedded GUI interpreter** (ComPython) keeps imported modules between
   runs: scripts in `scripts/gui/` remove `pfauto.*` from `sys.modules` so that
   code changes apply without restarting PF.
@@ -88,7 +88,7 @@ not obvious from the documentation.
   (−1, −1).
 - Diagram coordinates have y pointing up.
 - Name labels are cut to 9-12 characters by default ("OHL132 Ab.."):
-  `scripts/fit_labels.py` widens them to the full name.
+  `pfauto fit-labels` widens them to the full name.
 - `reinforcements` functions change the grid only: when moving or deleting an
   element the old symbol stays in the diagram and has to be removed by hand
   (graphic object only).

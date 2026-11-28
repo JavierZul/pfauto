@@ -2,7 +2,7 @@
 
 Usage (GUI closed, licence available):
 
-    python scripts/run_short_circuit.py --project "MyProject" [--scenario "..."]... [--output folder]
+    pfauto run-short-circuit --project "MyProject" [--scenario "..."]... [--output folder]
 
 For each scenario (default: the active one): the study case's ComShc and a
 table per bus (Ik'', Sk'', ip, Ib) with the assumed breaking capacity of
@@ -13,16 +13,13 @@ It writes output/shc_<project>_<date>/shc_<scenario>.csv. Exit code 2 if
 any bus exceeds the breaking capacity.
 """
 
-import argparse
 import sys
 from datetime import datetime
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-
-from pfauto import cli, config  # noqa: E402
-from pfauto.analysis.short_circuit import OVER_BREAKING, short_circuit_table  # noqa: E402
-from pfauto.calculations.short_circuit import run_short_circuit  # noqa: E402
+from pfauto import cli, config
+from pfauto.analysis.short_circuit import OVER_BREAKING, short_circuit_table
+from pfauto.calculations.short_circuit import run_short_circuit
 
 
 def analyse(app, sc, name: str, output: Path) -> bool:
@@ -37,12 +34,12 @@ def analyse(app, sc, name: str, output: Path) -> bool:
     return bad.empty
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+def main(argv: list[str] | None = None) -> int:
+    parser = cli.command_parser(__name__, __doc__)
     cli.add_project_args(parser)
     cli.add_scenario_args(parser, help="operation scenario (repeatable); default: the active one")
     cli.add_output_arg(parser)
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     cfg = config.load()
     sc = config.short_circuit(cfg)

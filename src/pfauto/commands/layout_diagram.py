@@ -2,13 +2,13 @@
 
 Usage:
 
-    python scripts/layout_diagram.py --project "MyProject - copy" --diagram "Diagram"   # preview
-    python scripts/layout_diagram.py --project "MyProject - copy" --diagram "Diagram" --apply
-    python scripts/layout_diagram.py --project "..." --diagram "..." --restore output/diagram/positions_<date>.json
-    python scripts/layout_diagram.py --model output/diagram/model_<date>.json   # without PF
-    python scripts/layout_diagram.py --project "MyProject" --diagram "Diagram" \
+    pfauto layout-diagram --project "MyProject - copy" --diagram "Diagram"   # preview
+    pfauto layout-diagram --project "MyProject - copy" --diagram "Diagram" --apply
+    pfauto layout-diagram --project "..." --diagram "..." --restore output/diagram/positions_<date>.json
+    pfauto layout-diagram --model output/diagram/model_<date>.json   # without PF
+    pfauto layout-diagram --project "MyProject" --diagram "Diagram" \
         --route "OHL132 North-South 2"   # only those lines
-    python scripts/layout_diagram.py --project "MyProject" --diagram "Diagram without RES" \
+    pfauto layout-diagram --project "MyProject" --diagram "Diagram without RES" \
         --create-from "Diagram" --hide-res --hide lines.txt   # copy without those symbols
 
 --route draws only the given lines (orthogonal route on the grid,
@@ -27,16 +27,13 @@ graphic attributes of the diagram --diagram. The projects and diagrams of
 Algorithm: pfauto/diagram/layout.py.
 """
 
-import argparse
 import json
 import sys
 from datetime import datetime
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-
-from pfauto import cli, config  # noqa: E402
-from pfauto.diagram import layout, pf_diagram, preview  # noqa: E402
+from pfauto import cli, config
+from pfauto.diagram import layout, pf_diagram, preview
 
 SHEETS = {"A1": (841.0, 594.0), "A2": (594.0, 420.0), "A3": (420.0, 297.0)}
 
@@ -48,8 +45,8 @@ def _sheet(text: str) -> tuple[float, float]:
     return float(width), float(height)
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+def main(argv: list[str] | None = None) -> int:
+    parser = cli.command_parser(__name__, __doc__)
     parser.add_argument("--project")
     parser.add_argument("--diagram", help="diagram (IntGrfnet) that is read or written")
     parser.add_argument("--model", help="model JSON already exported (no PF connection)")
@@ -77,7 +74,7 @@ def main() -> int:
                              "with --create-from: in the copy)")
     parser.add_argument("--hide-res", action="store_true",
                         help="also delete the symbols of every RES (ElmGenstat)")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     if args.project and not args.diagram:
         parser.error("--project needs --diagram")

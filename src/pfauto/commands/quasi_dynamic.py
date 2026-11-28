@@ -2,7 +2,7 @@
 
 Usage (GUI closed, licence available; on a copy of the project):
 
-    python scripts/quasi_dynamic.py --project "MyProject - copy" --scenario "RES scenario"
+    pfauto quasi-dynamic --project "MyProject - copy" --scenario "RES scenario"
         --generators output/tables_MyProject/generators.csv
         [--mode hours|days|range|year] [--start 2018-07-01 --end 2018-07-08]
         [--engine pf|python | --compare] [--import-mw 0] [--losses-pct 2]
@@ -10,7 +10,7 @@ Usage (GUI closed, licence available; on a copy of the project):
 It needs in settings.toml: [series] (year; load_csv or load_country;
 mean_load_mw to scale the load; coordinates of each RES), [res] (sites with
 their installed capacity) and [technologies] (to know which units to
-dispatch). --generators is the generators.csv of scripts/export_tables.py
+dispatch). --generators is the generators.csv of pfauto export-tables
 (P max and P min of each unit).
 
 For each hour: load (scaled to [series].mean_load_mw if set), RES with the
@@ -43,26 +43,23 @@ raw_pf.csv (every column of the ElmRes), dispatch_year.csv,
 setpoints_year.csv, representative_hours.csv and PNG figures.
 """
 
-import argparse
 import sys
 from datetime import datetime
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-
-import matplotlib  # noqa: E402
+import matplotlib
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
-import pandas as pd  # noqa: E402
+import matplotlib.pyplot as plt
+import pandas as pd
 
-from pfauto import cli, config  # noqa: E402
-from pfauto.calculations import quasi_dynamic as qd  # noqa: E402
-from pfauto.project import activate_scenario  # noqa: E402
-from pfauto.timeseries import analysis as an  # noqa: E402
-from pfauto.timeseries import data  # noqa: E402
-from pfauto.timeseries import dispatch as dp  # noqa: E402
-from pfauto.timeseries.setpoints import VoltageSchedule  # noqa: E402
+from pfauto import cli, config
+from pfauto.calculations import quasi_dynamic as qd
+from pfauto.project import activate_scenario
+from pfauto.timeseries import analysis as an
+from pfauto.timeseries import data
+from pfauto.timeseries import dispatch as dp
+from pfauto.timeseries.setpoints import VoltageSchedule
 
 
 def figures(table: pd.DataFrame, lim, folder: Path, title: str) -> None:
@@ -117,8 +114,8 @@ def compare(pf: pd.DataFrame, py: pd.DataFrame) -> pd.DataFrame:
     return t
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+def main(argv: list[str] | None = None) -> int:
+    parser = cli.command_parser(__name__, __doc__)
     cli.add_project_args(parser)
     cli.add_scenario_args(parser, repeatable=False, required=True,
                           help="starting scenario (with the RES)")
@@ -136,8 +133,8 @@ def main() -> int:
     parser.add_argument("--import-mw", type=float, default=0.0, help="target import in MW")
     parser.add_argument("--losses-pct", type=float, default=2.0)
     parser.add_argument("--generators", required=True,
-                        help="generators.csv of scripts/export_tables.py")
-    args = parser.parse_args()
+                        help="generators.csv of pfauto export-tables")
+    args = parser.parse_args(argv)
     if args.mode == "range" and not (args.start and args.end):
         parser.error("--mode range needs --start and --end")
 

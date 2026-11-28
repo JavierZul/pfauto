@@ -36,7 +36,7 @@ u_min_n1_ehv_pu = 0.90
 u_max_n1_ehv_pu = 1.05
 
 [protection]
-# PowerFactory projects the scripts never modify, or only with --confirm, and
+# PowerFactory projects the commands never modify, or only with --confirm, and
 # single-line diagrams (IntGrfnet) that are never modified in any project.
 never = []                  # e.g. ["My grid - original"]
 confirm = []                # e.g. ["My grid"]
@@ -58,14 +58,14 @@ tol_kv_pct = 10.0
 # prefixes = { "Gen Coal" = "coal", "Gen Hydro" = "hydro", "Wind " = "wind", "PV " = "solar" }
 # min_stable_fraction = { coal = 0.40, hydro = 0.10 }   # fraction of P max
 #
-# [demand]                      # check_demand.py
+# [demand]                      # pfauto check-demand
 # scenarios_mw = [2000.0, 4000.0, 6000.0]
 # residential_share = 0.70
 # cosphi_residential = 0.98
 # cosphi_industrial = 0.90
 # industrial_pattern = "Ind"    # a load is industrial if its name contains this
 #
-# [design]                      # check_design.py
+# [design]                      # pfauto check-design
 # max_buses = 50
 # corridor_kv = 132.0
 # min_corridor_km = 200.0
@@ -78,11 +78,11 @@ tol_kv_pct = 10.0
 # n_interconnections = 1
 #
 # [res]                         # installed capacity of the RES (ElmGenstat)
-# cosphi_min_q = 0.95           # minimum cos phi of the RES in opf_hours.py
+# cosphi_min_q = 0.95           # minimum cos phi of the RES in pfauto opf-hours
 # [res.sites]
 # "Wind East" = { technology = "wind", mw = 500.0 }
 #
-# [series]                      # quasi_dynamic.py (hourly series)
+# [series]                      # pfauto quasi-dynamic (hourly series)
 # year = 2018
 # load_country = "ES"           # ENTSO-E country code (or load_csv = "my_load.csv")
 # mean_load_mw = 4000.0

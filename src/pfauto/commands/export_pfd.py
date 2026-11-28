@@ -2,8 +2,8 @@
 
 Usage (PowerFactory GUI closed, licence available):
 
-    python scripts/export_pfd.py --project "MyProject" [--output output/MyProject.pfd]
-    python scripts/export_pfd.py --project "MyProject" --no-import
+    pfauto export-pfd --project "MyProject" [--output output/MyProject.pfd]
+    pfauto export-pfd --project "MyProject" --no-import
 
 1. Export the project (CompfdExport) to --output (default
    output/<project>.pfd). The project is not modified.
@@ -16,16 +16,13 @@ Usage (PowerFactory GUI closed, licence available):
 The imported copy is left in the user folder so that it can be opened in the GUI.
 """
 
-import argparse
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-
-from pfauto import cli, config  # noqa: E402
-from pfauto.analysis.limits import analyze_load_flow  # noqa: E402
-from pfauto.connection import connect  # noqa: E402
-from pfauto.project import activate_project, iter_scenarios  # noqa: E402
+from pfauto import cli, config
+from pfauto.analysis.limits import analyze_load_flow
+from pfauto.connection import connect
+from pfauto.project import activate_project, iter_scenarios
 
 TOL_U = 1e-4         # pu
 TOL_LOADING = 0.05   # percentage points
@@ -106,12 +103,12 @@ def compare(a, b) -> list[str]:
     return failures
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+def main(argv: list[str] | None = None) -> int:
+    parser = cli.command_parser(__name__, __doc__)
     cli.add_project_args(parser)
     cli.add_output_arg(parser)
     parser.add_argument("--no-import", action="store_true")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     cfg = config.load()
     path = cli.output_path(args, cfg, f"{args.project}.pfd").resolve()

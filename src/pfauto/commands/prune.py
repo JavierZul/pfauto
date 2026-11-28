@@ -2,8 +2,8 @@
 
 Usage (GUI closed, licence available; better on a copy of the project):
 
-    python scripts/prune.py --project "MyProject - copy" --scenario "RES scenario" --condensers
-    python scripts/prune.py --project "..." --scenario "..." --elements "OHL132 North-South 2" "SVS East" [--n1] [--greedy [--apply]]
+    pfauto prune --project "MyProject - copy" --scenario "RES scenario" --condensers
+    pfauto prune --project "..." --scenario "..." --elements "OHL132 North-South 2" "SVS East" [--n1] [--greedy [--apply]]
 
 Candidates: --elements (names) and/or --condensers (in-service synchronous
 machines with P = 0). By default each one is tried on its own; with
@@ -18,20 +18,16 @@ projects of [protection] in settings.toml refuse it or need --confirm).
 It writes output/pruning_<scenario>_<date>.csv (and pruning_log_*.csv if applied).
 """
 
-import argparse
 import sys
 from datetime import datetime
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-
-from pfauto import cli, config  # noqa: E402
-from pfauto.analysis import pruning  # noqa: E402
-from pfauto.project import activate_scenario, save_active_scenario  # noqa: E402
+from pfauto import cli, config
+from pfauto.analysis import pruning
+from pfauto.project import activate_scenario, save_active_scenario
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+def main(argv: list[str] | None = None) -> int:
+    parser = cli.command_parser(__name__, __doc__)
     cli.add_project_args(parser)
     cli.add_scenario_args(parser, repeatable=False, required=True)
     parser.add_argument("--elements", nargs="+", default=[])
@@ -42,7 +38,7 @@ def main() -> int:
     cli.add_apply_arg(parser,
                       help="with --greedy: leave the removed ones out and save the scenario")
     cli.add_confirm_arg(parser)
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     if args.apply and not args.greedy:
         parser.error("--apply only makes sense with --greedy")
 

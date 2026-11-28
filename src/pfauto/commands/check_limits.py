@@ -2,9 +2,9 @@
 
 Usage (PowerFactory GUI closed, licence available):
 
-    python scripts/check_limits.py --project "MyProject" [--study-case "Case"] [--output folder]
-    python scripts/check_limits.py --project "MyProject" --scenario "Scenario A"
-    python scripts/check_limits.py --project "MyProject" --all-scenarios
+    pfauto check-limits --project "MyProject" [--study-case "Case"] [--output folder]
+    pfauto check-limits --project "MyProject" --scenario "Scenario A"
+    pfauto check-limits --project "MyProject" --all-scenarios
 
 It writes buses.csv, branches.csv, generators.csv, interconnection.csv and
 violations.csv per scenario in output/lf_<project>_<scenario>/ (or in
@@ -15,18 +15,15 @@ Exit code: 0 without violations, 2 with voltages out of range, overloads or
 other violations in some scenario, 1 on error.
 """
 
-import argparse
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+import pandas as pd
 
-import pandas as pd  # noqa: E402
-
-from pfauto import cli, config  # noqa: E402
-from pfauto.analysis.demand import check_demand  # noqa: E402
-from pfauto.analysis.limits import analyze_load_flow  # noqa: E402
-from pfauto.attributes import name_of  # noqa: E402
+from pfauto import cli, config
+from pfauto.analysis.demand import check_demand
+from pfauto.analysis.limits import analyze_load_flow
+from pfauto.attributes import name_of
 
 
 def analyse(app, cfg, lim, output: Path) -> dict:
@@ -39,7 +36,7 @@ def analyse(app, cfg, lim, output: Path) -> dict:
     print(f"Demand: {dem.p_total_mw:.1f} MW / {dem.q_total_mvar:.1f} Mvar")
     if not dem.ok:
         print("WARNING: the demand composition does not match; the results may "
-              "not be valid (see scripts/check_demand.py):")
+              "not be valid (see pfauto check-demand):")
         for p in dem.problems:
             print("  - " + p)
 
@@ -88,13 +85,13 @@ def analyse(app, cfg, lim, output: Path) -> dict:
     return summary
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+def main(argv: list[str] | None = None) -> int:
+    parser = cli.command_parser(__name__, __doc__)
     cli.add_project_args(parser, study_case_help="study case (default: the last active one)")
     cli.add_scenario_args(parser, help="operation scenario to analyse (repeatable)",
                           all_scenarios_help="analyse every operation scenario of the project")
     cli.add_output_arg(parser, help="output folder (with several scenarios, one subfolder each)")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     cfg = config.load()
     lim = config.limits(cfg)

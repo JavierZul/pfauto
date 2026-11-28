@@ -2,7 +2,7 @@
 
 Usage (PowerFactory GUI closed, licence available):
 
-    python scripts/run_n1.py --project "MyProject" [--scenario "Scenario A"]
+    pfauto run-n1 --project "MyProject" [--scenario "Scenario A"]
                              [--study-case "..."] [--no-transformers] [--no-native] [--output folder]
 
 It trips, one at a time, each in-service line, generator and transformer
@@ -24,20 +24,17 @@ output/n1_<project>_<scenario>/ (or in --output).
 Exit code: 0 if every contingency is secure, 2 if one is not, 1 on error.
 """
 
-import argparse
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-
-from pfauto import cli, config  # noqa: E402
-from pfauto.analysis.n1 import analyze_n1  # noqa: E402
-from pfauto.attributes import name_of  # noqa: E402
-from pfauto.calculations.contingencies import (N1_CLASSES,  # noqa: E402
+from pfauto import cli, config
+from pfauto.analysis.n1 import analyze_n1
+from pfauto.attributes import name_of
+from pfauto.calculations.contingencies import (N1_CLASSES,
                                                native_report,
                                                prepare_contingencies,
                                                run_full_analysis)
-from pfauto.calculations.load_flow import run_load_flow  # noqa: E402
+from pfauto.calculations.load_flow import run_load_flow
 
 CONSOLE_COLUMNS = ["contingency", "type", "islanding", "islanded_buses", "lost_load_MW",
                    "u_min_pu", "u_min_bus", "u_max_pu", "max_loading_pct",
@@ -91,8 +88,8 @@ def analyse(app, lim, classes, native: bool, output: Path) -> bool:
     return res.secure
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+def main(argv: list[str] | None = None) -> int:
+    parser = cli.command_parser(__name__, __doc__)
     cli.add_project_args(parser, study_case_help="study case (default: the last active one)")
     cli.add_scenario_args(parser, repeatable=False,
                           help="operation scenario (default: the active one)")
@@ -101,7 +98,7 @@ def main() -> int:
     parser.add_argument("--no-native", action="store_true",
                         help="do not run the native PF Contingency Analysis")
     cli.add_output_arg(parser, help="output folder")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     cfg = config.load()
     lim = config.limits(cfg)

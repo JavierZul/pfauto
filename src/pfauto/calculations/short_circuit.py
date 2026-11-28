@@ -1,6 +1,6 @@
 """Short circuit (ComShc) of the active study case.
 
-TO BE VERIFIED in PowerFactory 2026 SP3 (scripts/explore_commands.py): the
+TO BE VERIFIED in PowerFactory 2026 SP3 (pfauto explore-commands): the
 names of the options in `IEC_MAX_OPTIONS` and their encoding. Until then,
 `run_short_circuit(app)` without options uses those of the study case's
 ComShc. Once confirmed, record them in docs/verified_attributes.md.

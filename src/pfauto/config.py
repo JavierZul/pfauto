@@ -163,7 +163,7 @@ def design(cfg: dict) -> Design:
 
 @dataclass(frozen=True)
 class Protection:
-    """Projects and diagrams the scripts must not modify (section
+    """Projects and diagrams the commands must not modify (section
     [protection]). `never`: projects that are never written; `confirm`:
     projects that need --confirm; `diagrams`: single-line diagrams
     (IntGrfnet) that are never modified in any project."""

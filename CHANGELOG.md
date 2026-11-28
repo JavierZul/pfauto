@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **The command-line scripts are now commands of the package.** After
+  `pip install -e .` they run as `pfauto <command>` from any folder (or as
+  `python -m pfauto <command>`), with the old script names in kebab-case:
+  `scripts/check_limits.py` -> `pfauto check-limits`, `scripts/run_n1.py` ->
+  `pfauto run-n1`, `scripts/validate_two_bus.py` -> `pfauto validate-two-bus`,
+  and so on. `pfauto --help` lists them. Options, outputs and exit codes are
+  unchanged; only the program name in `--help` and the references to other
+  scripts in help texts and messages change.
+- The code of each script moved to `pfauto.commands.<name>` (`main(argv)`), so
+  it no longer adds `src/` to `sys.path`. The `scripts/*.py` files are removed;
+  `scripts/gui/export_grid_pf.py` stays, because it runs inside the
+  PowerFactory GUI, whose interpreter does not see the virtual environment.
+- `validate-two-bus` and `explore-commands` now accept `--help` and reject
+  unknown arguments (before, any argument was ignored and PowerFactory started).
+
 ## [0.2.0] - 2026-11-29
 
 First public release: a library to automate DIgSILENT PowerFactory 2026 SP3

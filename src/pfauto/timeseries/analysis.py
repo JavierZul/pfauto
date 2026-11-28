@@ -37,7 +37,7 @@ def ramps(series: pd.Series, hours: int = 1) -> pd.Series:
 @dataclass(frozen=True)
 class Fleet:
     """Conventional fleet by technology (from the generators.csv of
-    scripts/export_tables.py)."""
+    pfauto export-tables)."""
     table: pd.DataFrame          # columns: generator, technology, P_max_MW, P_min_MW
 
     @classmethod

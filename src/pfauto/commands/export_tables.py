@@ -2,41 +2,37 @@
 
 Usage (PowerFactory GUI closed, licence available):
 
-    python scripts/export_tables.py --project "MyProject"
-    python scripts/export_tables.py --project "MyProject" --scenario "Scenario A" \
+    pfauto export-tables --project "MyProject"
+    pfauto export-tables --project "MyProject" --scenario "Scenario A" \
         --scenario "Scenario B" --n1 output/n1_MyProject_Scenario_A/n1_summary.csv
 
 Without --scenario it uses every operation scenario of the project (or the
 current state if there are none). For each scenario it runs the load flow
 and reads the dispatch; the components are read once (they are common). The
 technology of each generator comes from [technologies] of settings.toml.
-With --n1 (the n1_summary.csv of scripts/run_n1.py) it is added as the
+With --n1 (the n1_summary.csv of pfauto run-n1) it is added as the
 "N-1" sheet.
 
 It writes output/tables_<project>/tables.xlsx (one sheet per table) and one
 CSV per table. Read only: it does not modify the project.
 """
 
-import argparse
 import sys
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+import pandas as pd
 
-import pandas as pd  # noqa: E402
-
-from pfauto import cli, config  # noqa: E402
-from pfauto.analysis.limits import analyze_load_flow  # noqa: E402
-from pfauto.export import tables  # noqa: E402
+from pfauto import cli, config
+from pfauto.analysis.limits import analyze_load_flow
+from pfauto.export import tables
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+def main(argv: list[str] | None = None) -> int:
+    parser = cli.command_parser(__name__, __doc__)
     cli.add_project_args(parser)
     cli.add_scenario_args(parser, help="operation scenario (repeatable); default: all")
-    parser.add_argument("--n1", default=None, help="n1_summary.csv of run_n1.py (N-1 sheet)")
+    parser.add_argument("--n1", default=None, help="n1_summary.csv of pfauto run-n1 (N-1 sheet)")
     cli.add_output_arg(parser, help="output folder")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     cfg = config.load()
     lim, dem, des = config.limits(cfg), config.demand(cfg), config.design(cfg)

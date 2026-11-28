@@ -3,9 +3,9 @@ names ("OHL132 No.." -> "OHL132 North-South 1").
 
 Usage:
 
-    python scripts/fit_labels.py --project "MyProject" --diagram "Diagram" [--diagram ...] [--apply]
-    python scripts/fit_labels.py --project "MyProject" --prefix "Schematics" --apply [--confirm]
-    python scripts/fit_labels.py --project "MyProject" --restore output/diagram/labels_<date>.csv
+    pfauto fit-labels --project "MyProject" --diagram "Diagram" [--diagram ...] [--apply]
+    pfauto fit-labels --project "MyProject" --prefix "Schematics" --apply [--confirm]
+    pfauto fit-labels --project "MyProject" --restore output/diagram/labels_<date>.csv
 
 It handles the diagrams of --diagram (repeatable) or every IntGrfnet whose
 name starts with --prefix (do not include the geographic diagram). Without
@@ -24,27 +24,24 @@ diagram in the GUI (and exporting the PDF from there).
 
 from __future__ import annotations
 
-import argparse
 import sys
 from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-
-from pfauto import cli, config  # noqa: E402
-from pfauto.diagram import labels  # noqa: E402
+from pfauto import cli, config
+from pfauto.diagram import labels
 
 
-def main() -> int:
-    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+def main(argv: list[str] | None = None) -> int:
+    p = cli.command_parser(__name__, __doc__)
     cli.add_project_args(p, study_case=False)
     p.add_argument("--diagram", action="append", help="diagram to handle (repeatable)")
     p.add_argument("--prefix", help="handle every diagram whose name starts with this")
     cli.add_apply_arg(p)
     cli.add_confirm_arg(p)
     p.add_argument("--restore", type=Path)
-    args = p.parse_args()
+    args = p.parse_args(argv)
 
     if not (args.diagram or args.prefix or args.restore):
         p.error("give --diagram or --prefix")

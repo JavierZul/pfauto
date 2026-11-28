@@ -43,7 +43,7 @@ class Hour:
 def merit_order_dispatch(need_mw: float, fleet: pd.DataFrame,
                          order: tuple[str, ...] = ("hydro", "coal")) -> pd.Series:
     """MW per unit to cover `need_mw`. `fleet`: columns generator, technology,
-    P_max_MW, P_min_MW (like the generators.csv of scripts/export_tables.py)."""
+    P_max_MW, P_min_MW (like the generators.csv of pfauto export-tables)."""
     rank = {t: i for i, t in enumerate(order)}
     f = fleet[fleet["technology"].isin(order)].copy()
     f["_o"] = f["technology"].map(rank)

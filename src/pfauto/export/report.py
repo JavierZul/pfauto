@@ -11,7 +11,7 @@ Reading from PF happens in `collect_scenarios`; the rest (`sheets`,
 
 Beware with `n1=True`: `prepare_contingencies` deletes and regenerates the
 study case's ComOutage (it does not touch the network or the scenarios),
-just like scripts/run_n1.py.
+just like pfauto run-n1.
 """
 
 from __future__ import annotations

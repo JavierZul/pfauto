@@ -2,35 +2,31 @@
 
 Usage (GUI closed, licence available):
 
-    python scripts/scenario_report.py --project "MyProject" [--scenario "..."]... [--n1] [--output folder]
+    pfauto scenario-report --project "MyProject" [--scenario "..."]... [--n1] [--output folder]
 
 For each scenario (default: all of them): load flow, limits, losses,
 interconnection, demand composition and, with --n1, the N-1 (slow; it
-regenerates the study case's ComOutage, like run_n1.py). It does not modify
+regenerates the study case's ComOutage, like pfauto run-n1). It does not modify
 the network or the scenarios.
 
 It writes to output/report_<project>_<date>/: report.xlsx, report.html and
 one CSV per sheet. Exit code 0 if every scenario complies, 2 otherwise.
 """
 
-import argparse
 import sys
 from datetime import datetime
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-
-from pfauto import cli, config  # noqa: E402
-from pfauto.export import report  # noqa: E402
+from pfauto import cli, config
+from pfauto.export import report
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+def main(argv: list[str] | None = None) -> int:
+    parser = cli.command_parser(__name__, __doc__)
     cli.add_project_args(parser)
     cli.add_scenario_args(parser, help="operation scenario (repeatable); default: all")
     parser.add_argument("--n1", action="store_true", help="include the N-1 of each scenario")
     cli.add_output_arg(parser, help="output folder")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     cfg = config.load()
     output = cli.output_path(

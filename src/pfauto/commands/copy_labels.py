@@ -3,8 +3,8 @@ same layout (e.g. a diagram and its copies with some symbols hidden).
 
 Usage:
 
-    python scripts/copy_labels.py --project "MyProject" --source "Diagram" --target "Diagram copy" [--target ...] [--apply]
-    python scripts/copy_labels.py --project "MyProject" --target "..." --restore output/diagram/copy_labels_<date>.csv
+    pfauto copy-labels --project "MyProject" --source "Diagram" --target "Diagram copy" [--target ...] [--apply]
+    pfauto copy-labels --project "MyProject" --target "..." --restore output/diagram/copy_labels_<date>.csv
 
 It only copies to the symbols of the same element that are at the same
 position, rotation and size (pfauto.diagram.labels.copy_labels); it warns
@@ -14,28 +14,25 @@ are not touched or need --confirm. The log is saved for --restore.
 
 from __future__ import annotations
 
-import argparse
 import sys
 from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-
-from pfauto import cli, config  # noqa: E402
-from pfauto.diagram import labels  # noqa: E402
-from pfauto.diagram.pf_diagram import find_diagram  # noqa: E402
+from pfauto import cli, config
+from pfauto.diagram import labels
+from pfauto.diagram.pf_diagram import find_diagram
 
 
-def main() -> int:
-    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+def main(argv: list[str] | None = None) -> int:
+    p = cli.command_parser(__name__, __doc__)
     cli.add_project_args(p, study_case=False)
     p.add_argument("--source")
     p.add_argument("--target", action="append", required=True)
     cli.add_apply_arg(p)
     cli.add_confirm_arg(p)
     p.add_argument("--restore", type=Path)
-    a = p.parse_args()
+    a = p.parse_args(argv)
     cfg = config.load()
     if a.apply or a.restore:
         cli.check_write(cfg, a, a.target)

@@ -2,7 +2,7 @@
 
 Usage (PowerFactory GUI closed, licence available):
 
-    python scripts/check_design.py --project "MyProject" [--study-case "Case"] [--scenario "Scenario A"]
+    pfauto check-design --project "MyProject" [--study-case "Case"] [--scenario "Scenario A"]
 
 It only reads data; it does not modify the project or run load flows. Loads
 and generators out of service in the active scenario do not count. The
@@ -14,24 +14,20 @@ step_up_transformers.csv in output/design_<project>_<scenario>/.
 Exit code: 0 if every requirement is met, 2 if one fails, 1 on error.
 """
 
-import argparse
 import sys
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-
-from pfauto import cli, config  # noqa: E402
-from pfauto.analysis.design import check_design  # noqa: E402
-from pfauto.attributes import name_of  # noqa: E402
-from pfauto.project import activate_scenario  # noqa: E402
+from pfauto import cli, config
+from pfauto.analysis.design import check_design
+from pfauto.attributes import name_of
+from pfauto.project import activate_scenario
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+def main(argv: list[str] | None = None) -> int:
+    parser = cli.command_parser(__name__, __doc__)
     cli.add_project_args(parser)
     cli.add_scenario_args(parser, repeatable=False,
                           help="operation scenario to use (default: the active one)")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     cfg = config.load()
     app = cli.open_project(args, cfg)

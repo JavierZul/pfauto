@@ -13,7 +13,7 @@ the load of each hour, three setpoints:
 The defaults (a single point: 1.0 pu, 0 Mvar, 1.0 pu) give constant
 setpoints; those of each grid are tuned with a search over a few
 representative hours and set in [quasi_dynamic.voltage_schedule] of
-settings.toml (see scripts/quasi_dynamic.py).
+settings.toml (see pfauto quasi-dynamic).
 """
 
 from __future__ import annotations

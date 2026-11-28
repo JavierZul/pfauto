@@ -2,7 +2,7 @@
 
 Usage:
 
-    python scripts/inspect_diagram.py --project "MyProject" --diagram "Diagram"
+    pfauto inspect-diagram --project "MyProject" --diagram "Diagram"
 
 It lists the IntGrfnet of the project and dumps, for the given one, each
 IntGrf (symbol) and its IntGrfcon (connections) with the attributes that
@@ -10,15 +10,11 @@ exist from a list of candidates. It writes
 output/diagram/inspection_<date>.json and .csv.
 """
 
-import argparse
 import json
 import sys
 from datetime import datetime
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-
-from pfauto import cli, config  # noqa: E402
+from pfauto import cli, config
 
 CAND_NET = ["pDataFolder", "Format", "iFrmt", "sFormat", "rSizeX", "rSizeY",
             "iOrient", "rScale", "iDrwType", "iGrdTyp", "rGrid", "iSnap",
@@ -65,11 +61,11 @@ def attribute_names(obj):
     return None
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+def main(argv: list[str] | None = None) -> int:
+    parser = cli.command_parser(__name__, __doc__)
     cli.add_project_args(parser, study_case=False)
     parser.add_argument("--diagram", required=True)
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     cfg = config.load()
     app = cli.open_project(args, cfg)

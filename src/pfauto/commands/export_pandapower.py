@@ -2,8 +2,8 @@
 
 Usage (PowerFactory GUI closed, licence available):
 
-    python scripts/export_pandapower.py --project "MyProject" --scenario "Scenario A"
-    python scripts/export_pandapower.py --project "MyProject" --scenario "Scenario A" \
+    pfauto export-pandapower --project "MyProject" --scenario "Scenario A"
+    pfauto export-pandapower --project "MyProject" --scenario "Scenario A" \
         --exclude "TR400/132 North 2" --exclude "OHL132 North-South 2" --suffix "no reinforcements"
 
 For each scenario: load flow in PF, conversion (pfauto.export.
@@ -21,25 +21,21 @@ Exit 0 if every conversion converges and (without --exclude) is within the
 tolerances; 2 otherwise.
 """
 
-import argparse
 import sys
 import warnings
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+import pandas as pd
 
-import pandas as pd  # noqa: E402
-
-from pfauto import cli, config  # noqa: E402
-from pfauto.calculations.load_flow import run_load_flow  # noqa: E402
-from pfauto.export.pandapower_net import PPOptions, build_net, compare_with_pf  # noqa: E402
+from pfauto import cli, config
+from pfauto.calculations.load_flow import run_load_flow
+from pfauto.export.pandapower_net import PPOptions, build_net, compare_with_pf
 
 TOL_U_PU = 0.005
 TOL_LOSSES = 0.02     # relative
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+def main(argv: list[str] | None = None) -> int:
+    parser = cli.command_parser(__name__, __doc__)
     cli.add_project_args(parser)
     cli.add_scenario_args(parser, required=True, help="operation scenario (repeatable)")
     parser.add_argument("--exclude", action="append", default=[],
@@ -48,7 +44,7 @@ def main() -> int:
     parser.add_argument("--net-name", default=None,
                         help="network name in pandapower (default: the project name)")
     cli.add_output_arg(parser)
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     import pandapower as pp
 

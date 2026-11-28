@@ -2,13 +2,13 @@
 
 Usage (GUI closed, licence available; on a copy of the project):
 
-    python scripts/opf_hours.py --project "MyProject - copy" --scenario "RES scenario"
+    pfauto opf-hours --project "MyProject - copy" --scenario "RES scenario"
         --generators output/tables_MyProject/generators.csv
         [--results output/quasi_dynamic_...] [--levels ABCD] [--max-hours N]
 
---scenario and --generators: the same as in scripts/quasi_dynamic.py.
+--scenario and --generators: the same as in pfauto quasi-dynamic.
 
-It reads from the results folder of scripts/quasi_dynamic.py (default: the
+It reads from the results folder of pfauto quasi-dynamic (default: the
 latest one) the hours with violations or without convergence, the dispatch
 of each hour (dispatch_year.csv: P of each unit and of each RES) and its
 setpoints (setpoints_year.csv). In each hour it sets those values, runs the
@@ -30,37 +30,34 @@ lines and transformers, P and Q of the interconnection. The model is left
 as it was. It writes <results>/opf_hours.csv.
 """
 
-import argparse
 import sys
 import time
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+import pandas as pd
 
-import pandas as pd  # noqa: E402
-
-from pfauto import cli, config  # noqa: E402
-from pfauto.calculations import opf  # noqa: E402
-from pfauto.calculations import quasi_dynamic as qd  # noqa: E402
-from pfauto.calculations.load_flow import run_load_flow  # noqa: E402
-from pfauto.models.temporary import temporary_changes  # noqa: E402
-from pfauto.project import activate_scenario  # noqa: E402
-from pfauto.timeseries import analysis as an  # noqa: E402
-from pfauto.timeseries.dispatch import Hour  # noqa: E402
+from pfauto import cli, config
+from pfauto.calculations import opf
+from pfauto.calculations import quasi_dynamic as qd
+from pfauto.calculations.load_flow import run_load_flow
+from pfauto.models.temporary import temporary_changes
+from pfauto.project import activate_scenario
+from pfauto.timeseries import analysis as an
+from pfauto.timeseries.dispatch import Hour
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+def main(argv: list[str] | None = None) -> int:
+    parser = cli.command_parser(__name__, __doc__)
     cli.add_project_args(parser)
     cli.add_scenario_args(parser, repeatable=False, required=True,
-                          help="the one of quasi_dynamic.py")
+                          help="the one of pfauto quasi-dynamic")
     parser.add_argument("--results", default=None,
-                        help="folder of quasi_dynamic.py (default: the latest)")
+                        help="folder of pfauto quasi-dynamic (default: the latest)")
     parser.add_argument("--levels", default="ABCD")
     parser.add_argument("--max-hours", type=int, default=None)
     parser.add_argument("--generators", required=True,
-                        help="generators.csv of export_tables.py (the one of quasi_dynamic.py)")
-    args = parser.parse_args()
+                        help="generators.csv of pfauto export-tables (the one of pfauto quasi-dynamic)")
+    args = parser.parse_args(argv)
 
     cfg = config.load()
     lim, res = config.limits(cfg), config.res(cfg)
@@ -77,7 +74,7 @@ def main() -> int:
     plants = [c for c in dispatch.columns if c in res.sites]
     if not plants:
         raise SystemExit(f"{folder / 'dispatch_year.csv'} has no P for each RES: run "
-                         "scripts/quasi_dynamic.py again")
+                         "pfauto quasi-dynamic again")
     print(f"{folder.name}: {len(bad)} hours that do not comply")
 
     app = cli.open_project(args, cfg)

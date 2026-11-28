@@ -41,13 +41,19 @@ py -3.12 -m venv .venv
 copy config\settings.example.toml config\settings.toml
 ```
 
-`pp` installs pandapower (only needed by `export_pandapower.py`). Edit
+The installation adds the `pfauto` command to the virtual environment. Activate
+it (`.venv\Scripts\Activate.ps1`) to run `pfauto` from any folder, or call
+`.venv\Scripts\pfauto.exe` directly; `python -m pfauto` works too. With the
+editable install (`-e`) the configuration and the `output/` folder are still
+the ones of the repository, whatever the current folder.
+
+`pp` installs pandapower (only needed by `pfauto export-pandapower`). Edit
 `config/settings.toml` (ignored by git):
 
 - `[powerfactory] install_dir`: the PowerFactory installation folder;
 - `[limits]`: voltage band, loading limit, optional cos φ and
   interconnection limits, N-1 limits;
-- `[protection]`: projects the scripts must never modify (`never`), may modify
+- `[protection]`: projects the commands must never modify (`never`), may modify
   only with `--confirm` (`confirm`), and diagrams never to touch;
 - optional sections (`[technologies]`, `[demand]`, `[design]`, `[res]`,
   `[series]`, `[quasi_dynamic]`): see the commented examples. A limit or
@@ -61,49 +67,52 @@ environment variable `PFAUTO_CONFIG` points to another file.
 First check the whole chain (connection → model → calculation → reading):
 
 ```powershell
-.venv\Scripts\python.exe scripts/validate_two_bus.py     # exit 0 = passed
+pfauto validate-two-bus     # exit 0 = passed
 ```
 
 It rebuilds the project `pfauto_validation_two_bus` and compares the load flow
 with the analytic solution.
 
-Every script takes `--project` (and `--study-case`); those that loop over
-scenarios take `--scenario` (repeatable) or `--all-scenarios`. Results go to
-`output/`. Scripts that write to the model only show what they would do unless
-given `--apply`. `--help` lists the options of each one.
+`pfauto --help` lists the commands and `pfauto <command> --help` the options of
+each one. Every command takes `--project` (and `--study-case`); those that loop
+over scenarios take `--scenario` (repeatable) or `--all-scenarios`. Results go
+to `output/`. Commands that write to the model only show what they would do
+unless given `--apply`.
 
-| Script | What it does |
+| Command | What it does |
 |---|---|
-| `check_limits.py` | Load flow + voltage/loading/cos φ/interconnection limits → CSV; exit 2 = violations |
-| `run_n1.py` | N-1 analysis (regenerates the contingencies of the study case); exit 2 = some not secure |
-| `run_short_circuit.py` | Ik'' at every bus against the breaking capacity in `[short_circuit]`; exit 2 = exceeded |
-| `scenario_report.py` | LF, limits, losses and demand (+ N-1 with `--n1`) of every scenario → HTML + Excel |
-| `check_demand.py` | Demand total, residential/industrial split and cos φ per load (`[demand]`); `--fix` corrects cos φ |
-| `check_design.py` | Design requirements (`[design]`): buses, km of lines and cable, step-up ratios, load nodes |
-| `export_grid.py` | Grid of the active study case → JSON |
-| `export_tables.py` | Components, dispatch (P/Q per unit), loads and summary per scenario → Excel + CSV |
-| `export_pandapower.py` | Grid → pandapower JSON, with a load-flow comparison against PF |
-| `export_pfd.py` | Project → `.pfd`, re-imported and compared scenario by scenario |
-| `prune.py` | Which elements can be removed without violations (one by one or greedy) |
-| `run_opf.py` | OPF (minimum losses) against the manual dispatch; does not write to the model |
-| `quasi_dynamic.py` | Hourly series of load and RES in PF (native `ComStatsim` or one LF per hour) |
-| `opf_hours.py` | OPF in the hours of a quasi-dynamic run that did not comply |
-| `layout_diagram.py` | Rearranges a single-line diagram by moving existing symbols |
-| `inspect_diagram.py` | Dumps the graphic objects of a diagram (read only) |
-| `fit_labels.py` | Widens name labels so that PF does not cut the names |
-| `copy_labels.py` | Copies labels (names and result boxes) between diagrams |
-| `rename_elements.py` | Renames elements from a CSV table (`class,current,new`) |
-| `explore_commands.py` | Checks which commands the licence includes (short circuit, OPF, QDS) |
+| `check-limits` | Load flow + voltage/loading/cos φ/interconnection limits → CSV; exit 2 = violations |
+| `run-n1` | N-1 analysis (regenerates the contingencies of the study case); exit 2 = some not secure |
+| `run-short-circuit` | Ik'' at every bus against the breaking capacity in `[short_circuit]`; exit 2 = exceeded |
+| `scenario-report` | LF, limits, losses and demand (+ N-1 with `--n1`) of every scenario → HTML + Excel |
+| `check-demand` | Demand total, residential/industrial split and cos φ per load (`[demand]`); `--fix` corrects cos φ |
+| `check-design` | Design requirements (`[design]`): buses, km of lines and cable, step-up ratios, load nodes |
+| `export-grid` | Grid of the active study case → JSON |
+| `export-tables` | Components, dispatch (P/Q per unit), loads and summary per scenario → Excel + CSV |
+| `export-pandapower` | Grid → pandapower JSON, with a load-flow comparison against PF |
+| `export-pfd` | Project → `.pfd`, re-imported and compared scenario by scenario |
+| `prune` | Which elements can be removed without violations (one by one or greedy) |
+| `run-opf` | OPF (minimum losses) against the manual dispatch; does not write to the model |
+| `quasi-dynamic` | Hourly series of load and RES in PF (native `ComStatsim` or one LF per hour) |
+| `opf-hours` | OPF in the hours of a quasi-dynamic run that did not comply |
+| `layout-diagram` | Rearranges a single-line diagram by moving existing symbols |
+| `inspect-diagram` | Dumps the graphic objects of a diagram (read only) |
+| `fit-labels` | Widens name labels so that PF does not cut the names |
+| `copy-labels` | Copies labels (names and result boxes) between diagrams |
+| `rename-elements` | Renames elements from a CSV table (`class,current,new`) |
+| `explore-commands` | Checks which commands the licence includes (short circuit, OPF, QDS) |
 
 Example:
 
 ```powershell
-.venv\Scripts\python.exe scripts/check_limits.py --project "My grid" --all-scenarios
-.venv\Scripts\python.exe scripts/run_n1.py --project "My grid" --scenario "Peak load"
+pfauto check-limits --project "My grid" --all-scenarios
+pfauto run-n1 --project "My grid" --scenario "Peak load"
 ```
 
 From the GUI: create a ComPython pointing to `scripts/gui/export_grid_pf.py`
-and run it with the project active.
+and run it with the project active. It is a plain script, not a `pfauto`
+command: the interpreter embedded in PowerFactory does not see the virtual
+environment, so the script adds `src/` to its path itself.
 
 ### As a library
 
@@ -145,7 +154,8 @@ src/pfauto/
   export/         JSON, tables, report, pandapower
   diagram/        single-line diagram layout and labels
   timeseries/     load / wind / solar series, dispatch, voltage schedule
-scripts/          command-line tools (and scripts/gui/ for ComPython)
+  commands/       the `pfauto <command>` tools, one module each
+scripts/gui/      scripts run inside the PowerFactory GUI (ComPython)
 docs/             verified attribute names and PowerFactory notes
 config/           settings.example.toml
 tests/

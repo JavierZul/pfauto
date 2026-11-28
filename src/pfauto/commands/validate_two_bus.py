@@ -2,22 +2,21 @@
 
 Usage (PowerFactory GUI closed, licence available):
 
-    python scripts/validate_two_bus.py
+    pfauto validate-two-bus
 
 Exit code 0 if the validation passes, 1 otherwise.
 """
 
 import sys
-from pathlib import Path
 
-# Allows running without installing the package (not needed with pip install -e .).
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-
-from pfauto.connection import connect  # noqa: E402
-from pfauto.models.two_bus import TwoBusCase, reference, validate  # noqa: E402
+from pfauto import cli
+from pfauto.connection import connect
+from pfauto.models.two_bus import TwoBusCase, reference, validate
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    # No options; the parser gives --help and rejects unknown arguments.
+    cli.command_parser(__name__, __doc__).parse_args(argv)
     print("=" * 88)
     print("Validation of the PowerFactory engine-mode chain")
     print("=" * 88)

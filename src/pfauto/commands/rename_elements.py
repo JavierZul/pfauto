@@ -4,30 +4,27 @@ models/renaming.py).
 
 Usage:
 
-    python scripts/rename_elements.py --project "MyProject" --table names.csv   # preview only
-    python scripts/rename_elements.py --project "MyProject" --table names.csv \
-        --apply --backup "MyProject - backup"                                   # copy and write
+    pfauto rename-elements --project "MyProject" --table names.csv  # preview only
+    pfauto rename-elements --project "MyProject" --table names.csv \
+        --apply --backup "MyProject - backup"                       # copy and write
 
 With --apply it MODIFIES the project and leaves in output/renaming_<date>.csv
 each old and new name. With --backup, before touching anything it copies the
 whole project with that name (it fails if it already exists). The N-1
 contingencies carry the element name: regenerate them afterwards with
-scripts/run_n1.py.
+pfauto run-n1.
 """
 
-import argparse
 import sys
 from datetime import datetime
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+import pandas as pd
 
-import pandas as pd  # noqa: E402
-
-from pfauto import cli, config  # noqa: E402
-from pfauto.connection import connect  # noqa: E402
-from pfauto.models import renaming  # noqa: E402
-from pfauto.project import activate_project  # noqa: E402
+from pfauto import cli, config
+from pfauto.connection import connect
+from pfauto.models import renaming
+from pfauto.project import activate_project
 
 
 def copy_project(app, project: str, copy_name: str):
@@ -46,13 +43,13 @@ def copy_project(app, project: str, copy_name: str):
     print(f"Backup copy: '{copy_name}'")
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+def main(argv: list[str] | None = None) -> int:
+    parser = cli.command_parser(__name__, __doc__)
     cli.add_project_args(parser, study_case=False)
     parser.add_argument("--table", required=True, help="CSV with columns class, current, new")
     cli.add_apply_arg(parser, help="write the changes")
     parser.add_argument("--backup", help="name of the backup copy made first")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     cfg = config.load()
     app = connect(cfg)

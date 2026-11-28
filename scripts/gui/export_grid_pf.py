@@ -4,7 +4,7 @@ Run INSIDE PowerFactory as a Python script (ComPython) with the project and
 the study case active. Writes output/grid_export.json in the repository (or
 the folder configured in config/settings.toml).
 
-For engine mode use scripts/export_grid.py.
+For engine mode use `pfauto export-grid`.
 """
 
 import sys

@@ -2,38 +2,34 @@
 
 Usage (GUI closed, licence available; on a copy of the project):
 
-    python scripts/run_opf.py --project "MyProject - copy" --scenario "Scenario A" [--scenario ...]
+    pfauto run-opf --project "MyProject - copy" --scenario "Scenario A" [--scenario ...]
 
 For each scenario: load flow with the manual dispatch, the study case's OPF
 and a comparison (losses, voltages, maximum loading, interconnection and
 P/Q of each unit). The optimal dispatch is NOT written to the model: if the
 OPF changed a setpoint, it is restored and reported.
 
-Needs the OPF module in the licence (scripts/explore_commands.py checks it).
+Needs the OPF module in the licence (pfauto explore-commands checks it).
 It writes output/opf_<project>_<date>/: summary.csv and units_<scenario>.csv.
 """
 
-import argparse
 import sys
 from datetime import datetime
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+import pandas as pd
 
-import pandas as pd  # noqa: E402
-
-from pfauto import cli, config  # noqa: E402
-from pfauto.analysis.limits import analyze_load_flow, read_lf_results  # noqa: E402
-from pfauto.calculations.load_flow import run_load_flow  # noqa: E402
-from pfauto.calculations.opf import compare_dispatches, run_opf  # noqa: E402
-from pfauto.export import tables  # noqa: E402
+from pfauto import cli, config
+from pfauto.analysis.limits import analyze_load_flow, read_lf_results
+from pfauto.calculations.load_flow import run_load_flow
+from pfauto.calculations.opf import compare_dispatches, run_opf
+from pfauto.export import tables
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+def main(argv: list[str] | None = None) -> int:
+    parser = cli.command_parser(__name__, __doc__)
     cli.add_project_args(parser)
     cli.add_scenario_args(parser, required=True)
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     cfg = config.load()
     lim, res, tech = config.limits(cfg), config.res(cfg), config.technologies(cfg)

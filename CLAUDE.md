@@ -20,30 +20,31 @@ Personal environment notes (licence, local PowerFactory projects) live in `CLAUD
 ```powershell
 .venv\Scripts\python.exe -m pytest                              # unit tests, no PF
 .venv\Scripts\python.exe -m pytest tests/test_reference.py::test_power_balance   # a single test
-.venv\Scripts\python.exe scripts/validate_two_bus.py            # end-to-end with PF; exit 0 = passed
+.venv\Scripts\pfauto.exe validate-two-bus                     # end-to-end with PF; exit 0 = passed
 $env:PFAUTO_PF = "1"; .venv\Scripts\python.exe -m pytest -m integration
 ```
 
-Scripts in `scripts/` (all take `--project` and `--study-case`; those that loop over scenarios take `--scenario` (repeatable) or `--all-scenarios`; results go to `output/`; `--help` for the rest):
-- `check_limits.py`: load flow + voltages/loadings/cos φ/interconnection vs `[limits]`; exit 2 = violations
-- `run_n1.py`: N-1 (regenerates the study case contingencies); exit 2 = some not secure
-- `run_short_circuit.py`: Ik'' vs breaking capacity in `[short_circuit]`; exit 2 = exceeded
-- `scenario_report.py`: LF, limits, losses, demand (+N-1 with `--n1`) of all scenarios -> HTML + Excel
-- `check_demand.py` / `check_design.py`: optional checks from `[demand]` / `[design]` (`check_demand --fix` writes to the model)
-- `export_grid.py` (JSON), `export_tables.py` (components, dispatch), `export_pandapower.py` (+ comparison with PF), `export_pfd.py` (export + re-import + LF comparison)
-- `prune.py`, `run_opf.py`, `quasi_dynamic.py`, `opf_hours.py`
-- `layout_diagram.py`, `inspect_diagram.py`, `fit_labels.py`, `copy_labels.py`: single-line diagram
-- `rename_elements.py --table x.csv`, `explore_commands.py`
-- `gui/export_grid_pf.py`: same as `export_grid.py`, run from the GUI (ComPython)
+Command-line tools: `pfauto <command>` (installed by `pip install -e .` in `.venv\Scripts\pfauto.exe`; also `python -m pfauto <command>`; `pfauto --help` lists them). All take `--project` and `--study-case`; those that loop over scenarios take `--scenario` (repeatable) or `--all-scenarios`; results go to `output/`; `pfauto <command> --help` for the rest:
+- `check-limits`: load flow + voltages/loadings/cos φ/interconnection vs `[limits]`; exit 2 = violations
+- `run-n1`: N-1 (regenerates the study case contingencies); exit 2 = some not secure
+- `run-short-circuit`: Ik'' vs breaking capacity in `[short_circuit]`; exit 2 = exceeded
+- `scenario-report`: LF, limits, losses, demand (+N-1 with `--n1`) of all scenarios -> HTML + Excel
+- `check-demand` / `check-design`: optional checks from `[demand]` / `[design]` (`check-demand --fix` writes to the model)
+- `export-grid` (JSON), `export-tables` (components, dispatch), `export-pandapower` (+ comparison with PF), `export-pfd` (export + re-import + LF comparison)
+- `prune`, `run-opf`, `quasi-dynamic`, `opf-hours`
+- `layout-diagram`, `inspect-diagram`, `fit-labels`, `copy-labels`: single-line diagram
+- `rename-elements --table x.csv`, `explore-commands`, `validate-two-bus`
+- `scripts/gui/export_grid_pf.py`: same as `export-grid`, run from the GUI (ComPython); not a `pfauto` command
 
-Scripts that write to the model only preview unless given `--apply`. Projects listed in `[protection]` are never written (`never`) or need `--confirm` (`confirm`); diagrams in `diagrams` are never touched (`project.check_write_allowed`).
+Commands that write to the model only preview unless given `--apply`. Projects listed in `[protection]` are never written (`never`) or need `--confirm` (`confirm`); diagrams in `diagrams` are never touched (`project.check_write_allowed`).
 
-After touching `connection.py`, `project.py`, `calculations/` or `models/`, run `validate_two_bus.py`: it proves that the chain connection -> model -> calculation -> reading still works.
+After touching `connection.py`, `project.py`, `calculations/` or `models/`, run `pfauto validate-two-bus`: it proves that the chain connection -> model -> calculation -> reading still works.
 
 ## Architecture
 
-- **`app` is passed explicitly** to every library function, so the same code runs in engine mode (`connection.connect()`, `scripts/*.py`) and in the GUI (`powerfactory.GetApplication()`, `scripts/gui/*.py`, which add `src/` to `sys.path` and drop `pfauto.*` from `sys.modules` because the embedded interpreter caches them).
-- **Script helpers** (`cli.py`): the common options (`add_project_args`, `add_scenario_args`, `add_output_arg`, `add_apply_arg`, `add_confirm_arg`), `open_project(args, cfg)`, `each_scenario(app, args)`, `output_path`, `check_write` ([protection]) and `safe_name`. New scripts use them; keep each script's `--help` text stable. The `sys.path` line stays in each script (it must run before `pfauto` can be imported).
+- **`app` is passed explicitly** to every library function, so the same code runs in engine mode (`connection.connect()`, `pfauto` commands) and in the GUI (`powerfactory.GetApplication()`, `scripts/gui/*.py`, which add `src/` to `sys.path` and drop `pfauto.*` from `sys.modules` because the embedded interpreter caches them).
+- **Commands** (`commands/`, `__main__.py`): one module per command (`run-n1` -> `commands/run_n1.py`), each with `main(argv=None) -> int` (exit codes: 0 OK, 2 violations or wrong options, 1 error). `__main__.main` dispatches the first argument and passes the rest unchanged; it is the `pfauto` entry point in `[project.scripts]`. A new command needs its module and an entry in `commands.COMMANDS` (summary for `pfauto --help`; `tests/test_commands.py` checks both match). Modules are imported only when their command runs.
+- **Command helpers** (`cli.py`): `command_parser(__name__, __doc__)` (prog "pfauto <command>", first docstring line as description), the common options (`add_project_args`, `add_scenario_args`, `add_output_arg`, `add_apply_arg`, `add_confirm_arg`), `open_project(args, cfg)`, `each_scenario(app, args)`, `output_path`, `check_write` ([protection]) and `safe_name`. New commands use them; keep each command's `--help` text stable.
 - **Configuration** (`config.py`): `settings.toml` -> frozen dataclasses (`Limits`, `Demand`, `Design`, `Protection`, `Technologies`, `Res`, `Series`, `ShortCircuit`). Missing sections take neutral defaults; `None` disables a check. `[technologies]` maps generator name prefixes to technologies and minimum stable generation.
 - **Reading attributes** (`attributes.py`): `attribute()` strict, raises (calculation results); `get()` returns `None` silently (exports; also hides typos); `first_attribute()` tries candidates and reports which worked (new PF versions).
 - **Attribute names**: never guess them; they are class- and version-specific. Verified ones: `docs/verified_attributes.md` (update it when verifying a new one). PF behaviour that is easy to get wrong: `docs/powerfactory_notes.md`.
@@ -68,6 +69,6 @@ After touching `connection.py`, `project.py`, `calculations/` or `models/`, run 
 
 ## Rules
 
-- Before calling a change done: `pytest` and `validate_two_bus.py`.
+- Before calling a change done: `pytest` and `pfauto validate-two-bus`.
 - Modifying a PF model (loads, dispatch, types, calculation options): confirm with the user first, save the previous values to `output/` so it can be undone, and save the active scenario. Test on a copy of the project.
 - Nothing grid-specific hard-coded: parameters or `settings.toml`.

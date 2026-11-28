@@ -1,13 +1,9 @@
-"""Helpers shared by the command-line scripts in scripts/.
+"""Helpers shared by the `pfauto` commands (pfauto.commands).
 
-Every script used to repeat the same argparse options, the connection to
+Every command used to repeat the same argparse options, the connection to
 PowerFactory, the loop over the operation scenarios and a small function to
-turn a name into a valid folder name. They live here so that all scripts
+turn a name into a valid folder name. They live here so that all commands
 behave the same way.
-
-The scripts still add src/ to sys.path themselves (one line at the top):
-that has to happen before `pfauto` can be imported, so it cannot be done
-from inside the package.
 """
 
 from __future__ import annotations
@@ -26,6 +22,21 @@ from pfauto.project import activate_project, check_write_allowed, iter_scenarios
 # ---------------------------------------------------------------------------
 # Command-line options
 # ---------------------------------------------------------------------------
+
+def command_name(module_name: str) -> str:
+    """Command of a module of pfauto.commands: "pfauto.commands.run_n1" -> "run-n1"."""
+    return module_name.rsplit(".", 1)[-1].replace("_", "-")
+
+
+def command_parser(module_name: str, doc: str) -> argparse.ArgumentParser:
+    """Parser of a command: shown as "pfauto <command>" in its usage, with the
+    first line of the module docstring as description.
+
+    Call it as command_parser(__name__, __doc__) from a module of pfauto.commands.
+    """
+    return argparse.ArgumentParser(prog=f"pfauto {command_name(module_name)}",
+                                   description=doc.splitlines()[0])
+
 
 def add_project_args(parser: argparse.ArgumentParser, *, study_case: bool = True,
                      project_help: str | None = None,
@@ -59,7 +70,7 @@ def add_output_arg(parser: argparse.ArgumentParser, help: str | None = None) -> 
 
 
 def add_apply_arg(parser: argparse.ArgumentParser, help: str | None = None) -> None:
-    """Add --apply: without it, scripts that write to the model only preview."""
+    """Add --apply: without it, commands that write to the model only preview."""
     parser.add_argument("--apply", action="store_true", help=help)
 
 

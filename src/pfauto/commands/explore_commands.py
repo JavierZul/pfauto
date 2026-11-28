@@ -2,9 +2,9 @@
 
 Usage (GUI closed, licence available):
 
-    python scripts/explore_commands.py
+    pfauto explore-commands
 
-It recreates the two-bus validation project (as validate_two_bus.py does)
+It recreates the two-bus validation project (as pfauto validate-two-bus does)
 and, in its study case, for ComShc, ComOpf and ComStatsim:
 - tries to list their attributes (several API forms; it records which works);
 - reads a list of candidate attributes;
@@ -19,13 +19,10 @@ output/exploration/commands_<date>.json.
 import json
 import sys
 from datetime import datetime
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-
-from pfauto import config  # noqa: E402
-from pfauto.connection import connect  # noqa: E402
-from pfauto.models.two_bus import TwoBusCase, validate  # noqa: E402
+from pfauto import cli, config
+from pfauto.connection import connect
+from pfauto.models.two_bus import TwoBusCase, validate
 
 CANDIDATES = {
     "ComShc": ["iopt_mde", "iopt_shc", "iopt_cur", "iopt_allbus", "shcobj", "cfac",
@@ -91,7 +88,9 @@ def output_window(app):
         return [f"ERROR reading the output window: {exc}"]
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    # No options; the parser gives --help and rejects unknown arguments.
+    cli.command_parser(__name__, __doc__).parse_args(argv)
     app = connect()
     app.ClearOutputWindow()
     print("Recreating the two-bus validation project...")
