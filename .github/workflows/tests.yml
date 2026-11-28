@@ -1,0 +1,39 @@
+# Unit tests on every push and pull request to main.
+# They use fake PowerFactory objects (tests/fake_pf.py), so no PowerFactory
+# installation or licence is needed; the integration tests are skipped
+# because PFAUTO_PF is not set.
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ matrix.os }} / Python 3.12
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    env:
+      # Plots are written to files; no display is available on the runners.
+      MPLBACKEND: Agg
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install
+        run: python -m pip install -e ".[dev,pp]"
+
+      - name: Run unit tests
+        run: python -m pytest

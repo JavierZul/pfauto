@@ -1,5 +1,7 @@
 # pfauto
 
+[![tests](https://github.com/JavierZul/pfauto/actions/workflows/tests.yml/badge.svg)](https://github.com/JavierZul/pfauto/actions/workflows/tests.yml)
+
 Python library to automate **DIgSILENT PowerFactory 2026 SP3** through its
 Python API, mainly in *engine mode* (PowerFactory without GUI, driven by an
 external script).
