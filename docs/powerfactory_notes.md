@@ -16,8 +16,10 @@ not obvious from the documentation.
 - **No licence**: `connect()` raises `RuntimeError` with "No PowerFactory
   licence found". With a network licence this usually means no VPN / no
   access to the licence server, or the GUI holding the licence.
-- **Recycle bin**: `Delete()` moves projects to the PF recycle bin, so every
-  run of `validate_two_bus.py` leaves a copy there.
+- **Recycle bin**: `Delete()` moves projects to the PF recycle bin (the
+  user's `RecBin` folder), each inside an `IntRecycle` entry; deleting that
+  entry removes it for good (`project.purge_from_recycle_bin`, used by
+  `validate_two_bus.py` so that it does not leave copies).
 - **Embedded GUI interpreter** (ComPython) keeps imported modules between
   runs: scripts in `scripts/gui/` remove `pfauto.*` from `sys.modules` so that
   code changes apply without restarting PF.

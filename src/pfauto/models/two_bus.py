@@ -38,8 +38,9 @@ class TwoBusCase:
 def build(app, case: TwoBusCase) -> dict:
     """Create the project, grid and elements from scratch. Returns the objects."""
     # A clean project on every run: a validation case must not carry state
-    # from the previous run.
-    prj = recreate_project(app, case.project)
+    # from the previous run. The old one is purged from the recycle bin so
+    # that repeated validations do not fill it with copies.
+    prj = recreate_project(app, case.project, purge=True)
 
     f_grid = project_folder(app, "netdat", "Network Model", prj)
     f_cases = project_folder(app, "study", "Study Cases", prj)

@@ -16,12 +16,36 @@ def project_folder(app, key: str, display_name: str, prj):
     return folder
 
 
-def recreate_project(app, name: str):
+RECYCLE_BIN = "RecBin"   # folder of the current user that holds the deleted objects
+
+
+def purge_from_recycle_bin(app, name: str, cls: str = "IntPrj") -> int:
+    """Permanently delete from the current user's recycle bin the entries that
+    hold an object `name` of class `cls` (by default, a project). Returns how
+    many entries were deleted.
+
+    `Delete()` does not delete a project: it moves it to the recycle bin, inside
+    an IntRecycle entry. Deleting that entry removes it for good. Only the
+    entries holding exactly that object are touched.
+    """
+    bins = app.GetCurrentUser().GetContents(RECYCLE_BIN)
+    if not bins:
+        return 0
+    n = 0
+    for entry in bins[0].GetContents("*.IntRecycle"):
+        if any(o.loc_name == name and o.GetClassName() == cls for o in entry.GetContents()):
+            if entry.Delete() == 0:
+                n += 1
+    return n
+
+
+def recreate_project(app, name: str, purge: bool = False):
     """Delete the project `name` of the current user (if it exists), create an
     empty one with that name and activate it.
 
     If the project to delete is active, it is deactivated first: PowerFactory
-    does not allow deleting the active project.
+    does not allow deleting the active project. With `purge`, the deleted
+    project (and any older copy of it) is also removed from the recycle bin.
     """
     active = app.GetActiveProject()
     if active is not None and active.loc_name == name:
@@ -30,6 +54,8 @@ def recreate_project(app, name: str):
     user = app.GetCurrentUser()
     for old in user.GetContents(f"{name}.IntPrj"):
         old.Delete()
+    if purge:
+        purge_from_recycle_bin(app, name)
 
     prj = user.CreateObject("IntPrj", name)
     prj.Activate()

@@ -117,3 +117,40 @@ def test_check_write_allowed():
     with pytest.raises(PermissionError, match="Base diagram"):
         check_write_allowed(prot, "Copy", diagram="Base diagram")
     check_write_allowed(protection({}), "Original")          # without the section nothing is protected
+
+
+class Node(Obj):
+    """Fake object with children and Delete()."""
+
+    def __init__(self, name, cls=None, children=(), parent=None):
+        super().__init__(name, cls)
+        self.children = list(children)
+        self.parent = parent
+        for c in self.children:
+            c.parent = self
+
+    def GetContents(self, pattern="*"):
+        name, _, cls = pattern.partition(".")
+        return [c for c in self.children
+                if (name in ("*", c.loc_name)) and (not cls or c.GetClassName() == cls)]
+
+    def Delete(self):
+        self.parent.children.remove(self)
+        return 0
+
+
+def test_purge_from_recycle_bin_only_touches_that_project():
+    from pfauto.project import purge_from_recycle_bin
+
+    def entry(prj_name):
+        return Node("2026.11.29", "IntRecycle", [Node(prj_name, "IntPrj")])
+    rb = Node("RecBin", "IntFolder", [entry("Validation"), entry("Other"), entry("Validation")])
+    user = Node("User", "IntUser", [rb])
+
+    class UserApp:
+        def GetCurrentUser(self):
+            return user
+
+    assert purge_from_recycle_bin(UserApp(), "Validation") == 2
+    assert [e.GetContents()[0].loc_name for e in rb.children] == ["Other"]
+    assert purge_from_recycle_bin(UserApp(), "Validation") == 0
