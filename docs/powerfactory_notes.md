@@ -19,7 +19,14 @@ not obvious from the documentation.
 - **Recycle bin**: `Delete()` moves projects to the PF recycle bin (the
   user's `RecBin` folder), each inside an `IntRecycle` entry; deleting that
   entry removes it for good (`project.purge_from_recycle_bin`, used by
-  `pfauto validate-two-bus` so that it does not leave copies).
+  `pfauto validate-two-bus` so that it does not leave copies). Deleted
+  commands go there too (a `CompfdExport` shows up as class `ComPfdexport`):
+  `project.delete_for_good(app, obj)` deletes an object and removes only the
+  entry that deletion created (`pfauto export-pfd` uses it).
+- **Object names are cut to 40 characters**: setting a longer `loc_name`
+  keeps the first 40, and if that name is taken PF makes it unique
+  (`...(1)`). Searching later by the full name finds nothing: shorten names
+  built by script yourself (`export-pfd` does it for its copy).
 - **Embedded GUI interpreter** (ComPython) keeps imported modules between
   runs: scripts in `scripts/gui/` remove `pfauto.*` from `sys.modules` so that
   code changes apply without restarting PF.
@@ -78,6 +85,14 @@ not obvious from the documentation.
 - A generating unit modelled as one element with several parallel units
   (`ngnum`, `nlnum` = 2) is tripped as a whole. To study N-1 per circuit or
   per unit, model each line or unit as a separate element.
+
+## Short circuit
+
+- **The `ComShc` of a new study case uses VDE 0102 (`iopt_mde = 0`), not
+  IEC 60909 (`iopt_mde = 1`)**. Both gave the same Ik'' in the grids tried,
+  but the report says "VDE 0102" and other results may differ.
+  `calculations.short_circuit.run_short_circuit` sets IEC 60909, three-phase,
+  maximum currents at every bus, and restores the options afterwards.
 
 ## Single-line diagram
 

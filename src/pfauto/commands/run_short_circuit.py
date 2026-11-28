@@ -4,8 +4,9 @@ Usage (GUI closed, licence available):
 
     pfauto run-short-circuit --project "MyProject" [--scenario "..."]... [--output folder]
 
-For each scenario (default: the active one): the study case's ComShc and a
-table per bus (Ik'', Sk'', ip, Ib) with the assumed breaking capacity of
+For each scenario (default: the active one): the study case's ComShc set to
+IEC 60909, maximum currents, at every bus, and a table per bus (Ik'', Sk'',
+ip, Ib) with the assumed breaking capacity of
 [short_circuit] in config/settings.toml. It does not modify the network or
 the scenarios (the ComShc options that are changed are restored).
 

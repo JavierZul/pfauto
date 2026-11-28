@@ -100,3 +100,13 @@ def test_python_dash_m_pfauto():
                             capture_output=True, text=True, env=env, check=False)
     assert result.returncode == 0
     assert result.stdout.strip() == f"pfauto {__version__}"
+
+
+def test_export_pfd_copy_name_fits_in_40_characters():
+    from pfauto.commands.export_pfd import NAME_MAX, copy_name
+
+    assert copy_name("Grid") == "Grid - pfd import test"
+    long = copy_name("A project with a rather long name")
+    assert len(long) == NAME_MAX and long.endswith(" - pfd import test")
+    with pytest.raises(ValueError):          # the copy would replace the project itself
+        copy_name("x" * (NAME_MAX - 18) + " - pfd import test")

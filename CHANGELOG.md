@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `run_short_circuit` (and `pfauto run-short-circuit`) now sets the `ComShc`
+  to IEC 60909, three-phase, maximum currents at every bus
+  (`IEC_MAX_OPTIONS`, verified in PowerFactory 2026 SP3) instead of using the
+  study case options; a new study case uses VDE 0102. The options are restored
+  afterwards. Ik'' of the two-bus case still matches the analytic reference.
+- `run_opf` (and `pfauto run-opf`) now sets the `ComOpf` to an AC OPF with
+  minimum losses, generator P and Q controls (no taps or shunts) and loading,
+  voltage and generator P/Q constraints (`LOSS_OPTIONS`, verified), restoring
+  the study case options afterwards.
+
+### Added
+
+- `project.delete_for_good(app, obj)`: deletes an object and removes from the
+  PowerFactory recycle bin only the entry that deletion created.
+
+### Fixed
+
+- `pfauto export-pfd` no longer leaves copies in the PowerFactory recycle bin
+  (the previous re-imported project and the temporary export/import commands
+  are removed for good).
+- `pfauto export-pfd` failed for project names longer than 22 characters:
+  PowerFactory cuts names to 40 characters, so the copy
+  "<project> - pfd import test" could not be found again (and repeated runs
+  left more copies). The project part of the name is now shortened to fit.
+
 ## [0.3.0] - 2026-11-29
 
 ### Changed

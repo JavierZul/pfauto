@@ -154,3 +154,39 @@ def test_purge_from_recycle_bin_only_touches_that_project():
     assert purge_from_recycle_bin(UserApp(), "Validation") == 2
     assert [e.GetContents()[0].loc_name for e in rb.children] == ["Other"]
     assert purge_from_recycle_bin(UserApp(), "Validation") == 0
+
+
+def test_delete_for_good_only_removes_the_new_entry():
+    from pfauto.project import delete_for_good
+
+    rb = Node("RecBin", "IntFolder", [
+        Node("old", "IntRecycle", [Node("Copy", "IntPrj")]),       # an older copy: kept
+        Node("user", "IntRecycle", [Node("Mine", "IntPrj")]),      # the user's: kept
+    ])
+    user = Node("User", "IntUser", [rb])
+
+    class RecycledNode(Node):
+        """Delete() moves the object to a new recycle-bin entry, as PF does."""
+
+        def Delete(self):
+            self.parent.children.remove(self)
+            entry = Node(f"entry {len(rb.children)}", "IntRecycle", [self])
+            entry.parent = rb
+            rb.children.append(entry)
+            return 0
+
+    copy = RecycledNode("Copy", "IntPrj")
+    cmd = Node("cmd", "CompfdExport")            # deleted directly, no entry
+    for o in (copy, cmd):
+        o.parent = user
+        user.children.append(o)
+
+    class UserApp:
+        def GetCurrentUser(self):
+            return user
+
+    assert delete_for_good(UserApp(), copy) == 1
+    assert [e.loc_name for e in rb.children] == ["old", "user"]
+    assert copy not in user.children
+    assert delete_for_good(UserApp(), cmd) == 0
+    assert [e.loc_name for e in rb.children] == ["old", "user"]

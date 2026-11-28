@@ -129,3 +129,23 @@ def test_native_contingency_report(app):
     lines = native_report(app, loading_pct=80.0, u_min=0.95, u_max=1.05)
     assert any("Maximum Loadings" in line for line in lines)
     assert rep.iopt_mde == mode
+
+
+def test_short_circuit_in_two_bus_case(app):
+    """run_short_circuit (IEC 60909, maximum, every bus) gives the analytic
+    Ik'' (26.24 kA at Bus1, 3.004 kA at Bus2) and leaves the ComShc options
+    as they were (a new study case uses VDE 0102, iopt_mde = 0)."""
+    from pfauto.calculations.short_circuit import IEC_MAX_OPTIONS, run_short_circuit
+    from pfauto.models.two_bus import TwoBusCase, build
+    from pfauto.reference.analytic import ik_two_bus
+
+    case = TwoBusCase()
+    objects = build(app, case)
+    shc = app.GetFromStudyCase("ComShc")
+    before = {a: shc.GetAttribute(a) for a in IEC_MAX_OPTIONS}
+    run_short_circuit(app)
+    # External grid: snss = 5000 MVA (set by build), R/X = 0.1 (PF default rntxn)
+    ref = ik_two_bus(case.u_nom_kv, 5000.0, 0.1, case.r_ohm, case.x_ohm)
+    assert math.isclose(objects["bus1"].GetAttribute("m:Ikss"), ref["ikss1_ka"], rel_tol=1e-3)
+    assert math.isclose(objects["bus2"].GetAttribute("m:Ikss"), ref["ikss2_ka"], rel_tol=1e-3)
+    assert {a: shc.GetAttribute(a) for a in IEC_MAX_OPTIONS} == before

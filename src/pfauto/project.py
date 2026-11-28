@@ -39,6 +39,37 @@ def purge_from_recycle_bin(app, name: str, cls: str = "IntPrj") -> int:
     return n
 
 
+def delete_for_good(app, obj) -> int:
+    """Delete `obj` and remove from the recycle bin the entry that this
+    deletion created, so that nothing is left behind. Returns how many
+    recycle-bin entries were removed (0 if PowerFactory deleted it directly).
+
+    Only entries that did not exist before the call and hold an object with
+    the name and class of `obj` are touched: older entries (the user's own
+    deleted objects, or older copies of `obj`) stay in the recycle bin.
+    """
+    name, cls = obj.loc_name, obj.GetClassName()
+    user = app.GetCurrentUser()
+
+    def entries():
+        bins = user.GetContents(RECYCLE_BIN)
+        return bins[0].GetContents("*.IntRecycle") if bins else []
+
+    # Entries are compared by name (a time stamp, unique in the folder): the
+    # Python objects PowerFactory returns are new on every call.
+    before = {e.loc_name for e in entries()}
+    if obj.Delete() != 0:
+        raise RuntimeError(f"Could not delete {cls} '{name}'")
+    n = 0
+    for entry in entries():
+        if entry.loc_name in before:
+            continue
+        if any(o.loc_name == name and o.GetClassName() == cls for o in entry.GetContents()):
+            if entry.Delete() == 0:
+                n += 1
+    return n
+
+
 def recreate_project(app, name: str, purge: bool = False):
     """Delete the project `name` of the current user (if it exists), create an
     empty one with that name and activate it.

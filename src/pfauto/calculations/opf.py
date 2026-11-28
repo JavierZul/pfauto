@@ -1,10 +1,9 @@
 """Optimal power flow (ComOpf) of the active study case.
 
-Verified in PowerFactory 2026 SP3 (docs/verified_attributes.md): by default
-the ComOpf minimises losses (`iopt_obj = "los"`) with generator P and Q
-controls (`iopt_pd`, `iopt_qd`) and loading, voltage and P/Q limit
-constraints (`iopt_brnch`, `iopt_bus`, `iopt_genP`, `iopt_genQ`); `iopt_trf`
-= taps. Besides, each element has its own flags, all 0 by default:
+Verified in PowerFactory 2026 SP3 (docs/verified_attributes.md):
+`run_opf(app)` sets `LOSS_OPTIONS` (AC, minimum losses, generator P and Q
+controls, loading, voltage and P/Q limit constraints; no taps) and restores
+the study case options at the end; `iopt_trf` = taps. Besides, each element has its own flags, all 0 by default:
 `ictpg`/`ictqg` (controls P/Q), `Pmin_uc`/`Pmax_uc` + `iOPFCPmin`/
 `iOPFCPmax`, `q_min`/`q_max` + `iOPFCQmin`/`iOPFCQmax`; `maxload` (%) on
 lines and transformers; `vmin`/`vmax` on buses. `Execute()` returns 1 if it
@@ -31,9 +30,21 @@ import pandas as pd
 from pfauto.attributes import get
 from pfauto.models.temporary import snapshot, restore_snapshot
 
-# Minimise losses with generator P/Q, taps and SVS, within voltage and
-# loading limits. Candidates to verify (see docstring).
-LOSS_OPTIONS: dict = {}
+# AC OPF minimising losses with generator P and generator/SVS Q as controls
+# (no taps, no shunts), within loading, voltage and generator P/Q limits.
+LOSS_OPTIONS: dict = {
+    "iopt_ACDC": 0,        # 0 AC (interior point), 1 DC (linear program)
+    "iopt_obj": "los",     # objective: minimum losses
+    "iopt_pd": 1,          # controls: generator active power
+    "iopt_qd": 1,          # controls: generator/SVS reactive power
+    "iopt_trf": 0,         # controls: transformer taps (off)
+    "iopt_sht": 0,         # controls: switchable shunts (off)
+    "iopt_brnch": 1,       # constraints: branch loading
+    "iopt_bus": 1,         # constraints: bus voltages
+    "iopt_genP": 1,        # constraints: generator P limits
+    "iopt_genQ": 1,        # constraints: generator/SVS Q limits
+    "iopt_add": 0,         # constraints: boundary flows (off)
+}
 
 
 @dataclass

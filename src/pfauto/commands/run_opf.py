@@ -5,8 +5,9 @@ Usage (GUI closed, licence available; on a copy of the project):
     pfauto run-opf --project "MyProject - copy" --scenario "Scenario A" [--scenario ...]
 
 For each scenario: load flow with the manual dispatch, the study case's OPF
-and a comparison (losses, voltages, maximum loading, interconnection and
-P/Q of each unit). The optimal dispatch is NOT written to the model: if the
+set to AC minimum losses (generator P and Q as controls) and a comparison
+(losses, voltages, maximum loading, interconnection and P/Q of each unit).
+The optimal dispatch is NOT written to the model: if the
 OPF changed a setpoint, it is restored and reported.
 
 Needs the OPF module in the licence (pfauto explore-commands checks it).

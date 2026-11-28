@@ -9,7 +9,9 @@ Usage (PowerFactory GUI closed, licence available):
    output/<project>.pfd). The project is not modified.
 2. Import the .pfd (CompfdImport) into the user folder and rename the
    imported copy to "<project> - pfd import test" (deleting an existing one
-   first).
+   first; a long project name is shortened so that the name fits in the 40
+   characters PowerFactory allows). Deleted objects (that copy and the temporary export/import
+   commands) are also removed from the PowerFactory recycle bin.
 3. In each operation scenario run the LF on the original and on the copy and
    compare voltages, loadings and interconnection. Exit 0 if they match.
 
@@ -22,10 +24,22 @@ from pathlib import Path
 from pfauto import cli, config
 from pfauto.analysis.limits import analyze_load_flow
 from pfauto.connection import connect
-from pfauto.project import activate_project, iter_scenarios
+from pfauto.project import activate_project, delete_for_good, iter_scenarios
 
 TOL_U = 1e-4         # pu
 TOL_LOADING = 0.05   # percentage points
+NAME_MAX = 40        # PowerFactory cuts object names (loc_name) to 40 characters
+COPY_SUFFIX = " - pfd import test"
+
+
+def copy_name(project: str) -> str:
+    """Name of the re-imported copy: "<project> - pfd import test", with the
+    project name shortened so that the whole name fits in NAME_MAX (otherwise
+    PF cuts the end and the copy cannot be found again by its name)."""
+    name = project[:NAME_MAX - len(COPY_SUFFIX)] + COPY_SUFFIX
+    if name == project:
+        raise ValueError(f"The copy would have the name of the project itself: '{project}'")
+    return name
 
 
 def _project(user, name):
@@ -47,7 +61,7 @@ def export(app, prj, path: Path):
         cmd.g_file = str(path)
         err = cmd.Execute()
     finally:
-        cmd.Delete()
+        delete_for_good(app, cmd)
     if err or not path.exists():
         raise RuntimeError(f"CompfdExport failed (code {err}); {path} does not exist")
 
@@ -56,7 +70,7 @@ def import_pfd(app, path: Path, new_name: str):
     user = app.GetCurrentUser()
     old = _project(user, new_name)
     if old is not None:
-        old.Delete()
+        delete_for_good(app, old)
     before = {o.loc_name for o in user.GetContents("*.IntPrj")}
     cmd = user.CreateObject("CompfdImport", "pfauto import pfd")
     try:
@@ -64,12 +78,15 @@ def import_pfd(app, path: Path, new_name: str):
         cmd.g_target = user
         err = cmd.Execute()
     finally:
-        cmd.Delete()
+        delete_for_good(app, cmd)
     new = [o for o in user.GetContents("*.IntPrj") if o.loc_name not in before]
     if err or len(new) != 1:
         raise RuntimeError(f"CompfdImport failed (code {err}); new projects: "
                            f"{[o.loc_name for o in new]}")
     new[0].loc_name = new_name
+    if new[0].loc_name != new_name:          # PF changed it (too long, or taken)
+        raise RuntimeError(f"The imported copy is called '{new[0].loc_name}', "
+                           f"not '{new_name}'")
     return new[0]
 
 
@@ -129,7 +146,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.no_import:
         return 0
 
-    copy = f"{args.project} - pfd import test"
+    copy = copy_name(args.project)
     import_pfd(app, path, copy)
     print(f"Imported as '{copy}'")
 

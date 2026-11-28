@@ -25,6 +25,29 @@ def test_opf_restores_setpoints_and_options():
     assert g.GetAttribute("pgini") == 100.0 and opf.GetAttribute("iopt_obj") == "cst"
 
 
+def test_default_options_minimum_losses():
+    """Without options: AC, minimum losses, generator P/Q controls, no taps;
+    the study case options are restored afterwards."""
+    assert O.LOSS_OPTIONS["iopt_ACDC"] == 0 and O.LOSS_OPTIONS["iopt_obj"] == "los"
+    assert O.LOSS_OPTIONS["iopt_pd"] == O.LOSS_OPTIONS["iopt_qd"] == 1
+    assert O.LOSS_OPTIONS["iopt_trf"] == 0
+    opf = Obj("opf", "ComOpf", **{a: None for a in O.LOSS_OPTIONS})
+    for a, v in O.LOSS_OPTIONS.items():          # study case with the opposite settings
+        opf.SetAttribute(a, "cst" if isinstance(v, str) else 1 - v)
+    before = {a: opf.GetAttribute(a) for a in O.LOSS_OPTIONS}
+    seen = {}
+
+    def execute():
+        seen.update({a: opf.GetAttribute(a) for a in O.LOSS_OPTIONS})
+        return 0
+    opf.Execute = execute
+    app = App()
+    app.GetFromStudyCase = lambda cls: opf
+    assert run_opf(app).ok
+    assert seen == O.LOSS_OPTIONS
+    assert {a: opf.GetAttribute(a) for a in O.LOSS_OPTIONS} == before
+
+
 def test_compare_dispatches():
     manual = pd.DataFrame({"unit": ["A", "B"], "kind": ["generator"] * 2,
                            "P_MW": [100.0, 300.0], "Q_Mvar": [10.0, 20.0]})

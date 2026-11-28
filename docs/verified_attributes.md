@@ -203,6 +203,7 @@ objects; names are found with `HasAttribute` + `GetAttributeDescription`.
 | Class | Attribute | Notes |
 |---|---|---|
 | `ComOpf` | `iopt_obj` (`"los"` = minimum losses), `iopt_ACDC` (0 = AC), `iopt_pd`/`iopt_qd` (generator P/Q controls), `iopt_trf` (taps), `iopt_sht` (shunts), `iopt_brnch`/`iopt_bus`/`iopt_genP`/`iopt_genQ` (constraints), `iopt_add` (boundary flows), `iInit`, `solver` (0 standard, 1 Ipopt), `iopt_show` | In the test grid: `los`, generator P and Q, all constraints except boundary, no taps. `Execute()` = 1 if there is no solution ("Interior point algorithm failed") |
+| `ComOpf` | `iopt_ACDC` (2026-11-29) | **0 = AC** (interior point; "Interior point algorithm converged"), 1 = DC (mixed-integer linear program, solver Cbc). Integer flags `iopt_pd`, `iopt_qd` ("Generator/SVS reactive power dispatch"), `iopt_trf`, `iopt_sht`, `iopt_genP`, `iopt_genQ` ("...of generators/SVS"), `iopt_brnch`, `iopt_bus`, `iopt_add`: 1 = on. `calculations.opf.LOSS_OPTIONS` sets them (AC, `los`, P and Q controls, no taps or shunts, all constraints except boundary); `run_opf` converged with them on the test grid (code 0, nothing written to the model) |
 | `ElmSym`, `ElmGenstat`, `ElmXnet` | `ictpg`, `ictqg` (the OPF controls P / Q), `Pmin_uc`/`Pmax_uc` + `iOPFCPmin`/`iOPFCPmax` (operating P limits), `iOPFCQmin`/`iOPFCQmax` | All 0 by default. Q limits: `q_min`/`q_max` (pu) on `ElmSym`/`ElmGenstat`; on `ElmXnet` they are **`cQ_min`/`cQ_max` (Mvar)** (its `q_min`/`q_max` are something else, 0/100) |
 | `ElmSym` | `costp` | Cost per MW (0) |
 | `ElmLne`, `ElmTr2` | `maxload` | Maximum loading for the OPF (%, 100 by default) |
@@ -212,16 +213,30 @@ objects; names are found with `HasAttribute` + `GetAttributeDescription`.
 ### Short circuit (`ComShc`), 2026-11-18
 
 Results on `ElmTerm`: `m:Ikss` (kA), `m:Skss` (MVA), `m:ip`, `m:Ib`, `m:Sb`,
-`m:Ith`, `m:R`, `m:X` (ohm). With the default options on the two-bus case
-(c = 1.1; R/X of the external grid 0.1): Ik'' = 26.24 kA (bus 1) and
-3.004 kA (bus 2), the same as `reference.analytic.ik_two_bus`. Command options
-not verified yet.
+`m:Ith`, `m:R`, `m:X` (ohm). With `calculations.short_circuit.IEC_MAX_OPTIONS`
+on the two-bus case (c = 1.1; R/X of the external grid 0.1): Ik'' = 26.24 kA
+(bus 1) and 3.004 kA (bus 2), the same as `reference.analytic.ik_two_bus`.
+A bus has `HasAttribute("m:Ikss") == 0` when the method gives no Ik'' (ANSI).
+
+Command options (2026-11-29; found with `HasAttribute` +
+`GetAttributeDescription`, encodings from the method line of the ASCII
+report, `iopt_asc = 1`, and from the results):
+
+| Attribute | Values |
+|---|---|
+| `iopt_mde` (Method) | 0 = VDE 0102 Part 0 / DIN EN 60909-0, **1 = IEC 60909**, 2 = ANSI (no `m:Ikss`), 3 = complete (pre-fault LF), 4 = IEC 61363 (pre-fault LF), 5 = IEC 61660 (DC), 6 = ANSI/IEEE 946 (DC), 7 = VDE 0102 Part 10 (DC). **A new study case uses 0 (VDE)**, and so did the test grid; 0 and 1 give the same Ik'' in both |
+| `iopt_shc` (Fault Type) | String; `"3psc"` = three-phase |
+| `iopt_cur` (Calculate) | **0 = maximum**, 1 = minimum short-circuit currents (the minimum uses `ElmXnet.snssmin`/`rntxnmin` and c_min) |
+| `iopt_allbus` (Fault location) | 0 = user selection (`shcobj`; fails without one: "Please select valid fault locations"), **1 = busbars and junction nodes**, 2 = all busbars (the default). 1 and 2 gave results on the same buses in the two-bus case (also with a junction node) and in the test grid (49 busbars) |
+| `cfac`, `iopt_cdef` | Voltage factor c (1.1) and how it is defined (0 = standard table) |
+| `iec_pub` | IEC 60909 edition (`2016`; description "Published:2016:2001") |
+| `iopt_asc` | 1 = writes the ASCII report to the output window |
+
+`calculations.short_circuit.IEC_MAX_OPTIONS` = `iopt_mde` 1, `iopt_shc`
+"3psc", `iopt_cur` 0, `iopt_allbus` 1.
 
 ### Pending verification
 
-- `ComShc` options (method, fault type, max/min current, all buses) and
-  `ComOpf` options (`IEC_MAX_OPTIONS` and `LOSS_OPTIONS` are empty: the study
-  case options are used).
 - `ElmSvs.qsetp` (setpoint snapshot, read with `get()`).
 - Writing `plini` on a load with `mode_inp = "PC"`: check that PF recomputes
   `qlini` (quasi-dynamic).

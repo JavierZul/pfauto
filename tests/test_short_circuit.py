@@ -4,7 +4,7 @@ import pandas as pd
 import pytest
 
 from pfauto.analysis import short_circuit as sc
-from pfauto.calculations.short_circuit import run_short_circuit
+from pfauto.calculations.short_circuit import IEC_MAX_OPTIONS, run_short_circuit
 from pfauto.config import ShortCircuit, short_circuit
 from fake_pf import App, Obj
 
@@ -45,3 +45,22 @@ def test_run_restores_options_and_fails_with_code():
     with pytest.raises(RuntimeError, match="code 1"):
         run_short_circuit(app, {"iopt_cur": 1})
     assert shc.GetAttribute("iopt_cur") == 0
+
+
+def test_default_options_iec_max_and_restored():
+    """Without options: IEC 60909 (iopt_mde = 1, not the VDE 0102 of a new
+    study case), three-phase, maximum currents, every bus; then restored."""
+    assert IEC_MAX_OPTIONS == {"iopt_mde": 1, "iopt_shc": "3psc", "iopt_cur": 0,
+                               "iopt_allbus": 1}
+    shc = Obj("shc", "ComShc", iopt_mde=0, iopt_shc="spgf", iopt_cur=1, iopt_allbus=0)
+    seen = {}
+
+    def execute():
+        seen.update({a: shc.GetAttribute(a) for a in IEC_MAX_OPTIONS})
+        return 0
+    shc.Execute = execute
+    app = App()
+    app.GetFromStudyCase = lambda cls: shc
+    run_short_circuit(app)
+    assert seen == IEC_MAX_OPTIONS
+    assert [shc.GetAttribute(a) for a in IEC_MAX_OPTIONS] == [0, "spgf", 1, 0]
