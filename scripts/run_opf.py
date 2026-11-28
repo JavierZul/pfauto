@@ -14,7 +14,6 @@ It writes output/opf_<project>_<date>/: summary.csv and units_<scenario>.csv.
 """
 
 import argparse
-import re
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -23,35 +22,28 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 import pandas as pd  # noqa: E402
 
-from pfauto import config  # noqa: E402
+from pfauto import cli, config  # noqa: E402
 from pfauto.analysis.limits import analyze_load_flow, read_lf_results  # noqa: E402
 from pfauto.calculations.load_flow import run_load_flow  # noqa: E402
 from pfauto.calculations.opf import compare_dispatches, run_opf  # noqa: E402
-from pfauto.connection import connect  # noqa: E402
 from pfauto.export import tables  # noqa: E402
-from pfauto.project import activate_project, iter_scenarios  # noqa: E402
-
-
-def _safe(text: str) -> str:
-    return re.sub(r"[^\w.-]+", "_", text).strip("_")
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--project", required=True)
-    parser.add_argument("--study-case", default=None)
-    parser.add_argument("--scenario", action="append", required=True)
+    cli.add_project_args(parser)
+    cli.add_scenario_args(parser, required=True)
     args = parser.parse_args()
 
     cfg = config.load()
     lim, res, tech = config.limits(cfg), config.res(cfg), config.technologies(cfg)
-    output = config.output_dir(cfg) / f"opf_{_safe(args.project)}_{datetime.now():%Y%m%d_%H%M%S}"
+    output = (config.output_dir(cfg)
+              / f"opf_{cli.safe_name(args.project)}_{datetime.now():%Y%m%d_%H%M%S}")
     output.mkdir(parents=True, exist_ok=True)
 
-    app = connect(cfg)
-    activate_project(app, args.project, args.study_case)
+    app = cli.open_project(args, cfg)
     summary = []
-    for sc in iter_scenarios(app, args.scenario):
+    for sc in cli.each_scenario(app, args):
         n = sc.loc_name
         lf = analyze_load_flow(app, lim)
         d_man = tables.dispatch_table(app, n, res, tech)
@@ -62,7 +54,8 @@ def main() -> int:
         r = run_opf(app)
         if r.model_changes:
             print(f"  Warning: the OPF wrote {len(r.model_changes)} setpoints to the model; restored")
-            pd.DataFrame(r.model_changes).to_csv(output / f"opf_wrote_{_safe(n)}.csv", index=False)
+            pd.DataFrame(r.model_changes).to_csv(output / f"opf_wrote_{cli.safe_name(n)}.csv",
+                                                 index=False)
         if not r.ok:
             print(f"{n}: the OPF failed (code {r.code})")
             summary += [r_man, {"scenario": n, "case": "opf", "error": f"code {r.code}"}]
@@ -72,7 +65,8 @@ def main() -> int:
         r_opf = tables.scenario_summary(n, d_opf, c, lf_opf, tech)
         r_opf.update(case="opf", violations=len(lf_opf.violations))
         summary += [r_man, r_opf]
-        compare_dispatches(d_man, d_opf).to_csv(output / f"units_{_safe(n)}.csv", index=False)
+        compare_dispatches(d_man, d_opf).to_csv(output / f"units_{cli.safe_name(n)}.csv",
+                                                index=False)
         print(f"{n}: losses {r_man['losses_MW']} -> {r_opf['losses_MW']} MW "
               f"(violations {r_man['violations']} -> {r_opf['violations']})")
         run_load_flow(app)       # leave the result of the manual dispatch in memory

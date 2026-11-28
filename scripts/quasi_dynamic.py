@@ -44,7 +44,6 @@ setpoints_year.csv, representative_hours.csv and PNG figures.
 """
 
 import argparse
-import re
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -57,18 +56,13 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import pandas as pd  # noqa: E402
 
-from pfauto import config  # noqa: E402
+from pfauto import cli, config  # noqa: E402
 from pfauto.calculations import quasi_dynamic as qd  # noqa: E402
-from pfauto.connection import connect  # noqa: E402
-from pfauto.project import activate_project, activate_scenario  # noqa: E402
+from pfauto.project import activate_scenario  # noqa: E402
 from pfauto.timeseries import analysis as an  # noqa: E402
 from pfauto.timeseries import data  # noqa: E402
 from pfauto.timeseries import dispatch as dp  # noqa: E402
 from pfauto.timeseries.setpoints import VoltageSchedule  # noqa: E402
-
-
-def _safe(text: str) -> str:
-    return re.sub(r"[^\w.-]+", "_", text).strip("_")
 
 
 def figures(table: pd.DataFrame, lim, folder: Path, title: str) -> None:
@@ -125,9 +119,9 @@ def compare(pf: pd.DataFrame, py: pd.DataFrame) -> pd.DataFrame:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--project", required=True)
-    parser.add_argument("--study-case", default=None)
-    parser.add_argument("--scenario", required=True, help="starting scenario (with the RES)")
+    cli.add_project_args(parser)
+    cli.add_scenario_args(parser, repeatable=False, required=True,
+                          help="starting scenario (with the RES)")
     parser.add_argument("--engine", choices=["pf", "python"], default="pf",
                         help="pf = native ComStatsim (default); python = one LF per hour")
     parser.add_argument("--compare", action="store_true",
@@ -180,7 +174,7 @@ def main() -> int:
         index = load.index
 
     output = config.output_dir(cfg) / (
-        f"quasi_dynamic_{_safe(args.scenario)}_{datetime.now():%Y%m%d_%H%M%S}")
+        f"quasi_dynamic_{cli.safe_name(args.scenario)}_{datetime.now():%Y%m%d_%H%M%S}")
     output.mkdir(parents=True, exist_ok=True)
     pd.DataFrame([{"case": k, "time": v, "load_MW": round(load[v], 1),
                    "res_MW": round(res_gen.loc[v].sum(), 1), "net_demand_MW": round(net[v], 1)}
@@ -188,8 +182,7 @@ def main() -> int:
                                                         index=False)
 
     # --- PowerFactory: starting scenario and dispatch ---
-    app = connect(cfg)
-    activate_project(app, args.project, args.study_case)
+    app = cli.open_project(args, cfg)
     activate_scenario(app, args.scenario)
     model = qd.read_model(app, list(mw), fleet["generator"].tolist())
     # Only the units in service in the scenario: ComStatsim cannot change

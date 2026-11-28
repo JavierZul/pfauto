@@ -22,32 +22,25 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from pfauto import config  # noqa: E402
-from pfauto.connection import connect  # noqa: E402
+from pfauto import cli, config  # noqa: E402
 from pfauto.diagram import labels  # noqa: E402
 from pfauto.diagram.pf_diagram import find_diagram  # noqa: E402
-from pfauto.project import activate_project, check_write_allowed  # noqa: E402
 
 
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("--project", required=True)
+    cli.add_project_args(p, study_case=False)
     p.add_argument("--source")
     p.add_argument("--target", action="append", required=True)
-    p.add_argument("--apply", action="store_true")
-    p.add_argument("--confirm", action="store_true",
-                   help="needed for the projects of [protection].confirm")
+    cli.add_apply_arg(p)
+    cli.add_confirm_arg(p)
     p.add_argument("--restore", type=Path)
     a = p.parse_args()
     cfg = config.load()
     if a.apply or a.restore:
-        try:
-            for d in a.target:
-                check_write_allowed(config.protection(cfg), a.project, a.confirm, d)
-        except PermissionError as exc:
-            sys.exit(str(exc))
-    app = connect(cfg)
-    prj = activate_project(app, a.project)
+        cli.check_write(cfg, a, a.target)
+    app = cli.open_project(a, cfg)
+    prj = app.GetActiveProject()
     if a.restore:
         for d in a.target:
             print(f"{d}: restored {labels.restore_copy(find_diagram(prj, d), a.restore)} labels")

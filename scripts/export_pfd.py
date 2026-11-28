@@ -22,7 +22,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from pfauto import config  # noqa: E402
+from pfauto import cli, config  # noqa: E402
 from pfauto.analysis.limits import analyze_load_flow  # noqa: E402
 from pfauto.connection import connect  # noqa: E402
 from pfauto.project import activate_project, iter_scenarios  # noqa: E402
@@ -108,15 +108,13 @@ def compare(a, b) -> list[str]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--project", required=True)
-    parser.add_argument("--study-case", default=None)
-    parser.add_argument("--output", default=None)
+    cli.add_project_args(parser)
+    cli.add_output_arg(parser)
     parser.add_argument("--no-import", action="store_true")
     args = parser.parse_args()
 
     cfg = config.load()
-    path = Path(args.output) if args.output else config.output_dir(cfg) / f"{args.project}.pfd"
-    path = path.resolve()
+    path = cli.output_path(args, cfg, f"{args.project}.pfd").resolve()
     path.parent.mkdir(parents=True, exist_ok=True)
 
     app = connect(cfg)

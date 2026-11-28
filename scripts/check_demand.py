@@ -25,12 +25,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 import pandas as pd  # noqa: E402
 
-from pfauto import config  # noqa: E402
+from pfauto import cli, config  # noqa: E402
 from pfauto.analysis.demand import check_demand, fix_cosphi  # noqa: E402
 from pfauto.attributes import name_of  # noqa: E402
-from pfauto.connection import connect  # noqa: E402
-from pfauto.project import (  # noqa: E402
-    activate_project, iter_scenarios, save_active_scenario)
+from pfauto.project import save_active_scenario  # noqa: E402
 
 
 def show(res, detail: bool) -> None:
@@ -68,12 +66,9 @@ def review(app, spec, args, detail: bool) -> tuple[bool, pd.DataFrame]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--project", required=True)
-    parser.add_argument("--study-case", default=None)
-    parser.add_argument("--scenario", action="append", default=None,
-                        help="operation scenario to check (repeatable)")
-    parser.add_argument("--all-scenarios", action="store_true",
-                        help="check every operation scenario of the project")
+    cli.add_project_args(parser)
+    cli.add_scenario_args(parser, help="operation scenario to check (repeatable)",
+                          all_scenarios_help="check every operation scenario of the project")
     parser.add_argument("--demand", type=float, default=None,
                         help="expected demand in MW (default: any of [demand].scenarios_mw)")
     parser.add_argument("--fix", action="store_true",
@@ -82,18 +77,14 @@ def main() -> int:
 
     cfg = config.load()
     spec = config.demand(cfg)
-    app = connect(cfg)
-    activate_project(app, args.project, args.study_case)
-    print(f"Project: {args.project}  |  Study case: {app.GetActiveStudyCase().loc_name}")
+    app = cli.open_project(args, cfg)
+    print(cli.banner(app, args.project))
 
+    # Load-by-load detail only when a single (the active) scenario is checked.
+    detail = not cli.scenarios_requested(args)
     results, changes = [], []
-    if args.scenario or args.all_scenarios:
-        for _ in iter_scenarios(app, args.scenario):
-            ok, c = review(app, spec, args, detail=False)
-            results.append(ok)
-            changes.append(c)
-    else:
-        ok, c = review(app, spec, args, detail=True)
+    for _ in cli.each_scenario(app, args):
+        ok, c = review(app, spec, args, detail=detail)
         results.append(ok)
         changes.append(c)
 

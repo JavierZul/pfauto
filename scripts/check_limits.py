@@ -16,7 +16,6 @@ other violations in some scenario, 1 on error.
 """
 
 import argparse
-import re
 import sys
 from pathlib import Path
 
@@ -24,17 +23,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 import pandas as pd  # noqa: E402
 
-from pfauto import config  # noqa: E402
+from pfauto import cli, config  # noqa: E402
 from pfauto.analysis.demand import check_demand  # noqa: E402
 from pfauto.analysis.limits import analyze_load_flow  # noqa: E402
 from pfauto.attributes import name_of  # noqa: E402
-from pfauto.connection import connect  # noqa: E402
-from pfauto.project import activate_project, iter_scenarios  # noqa: E402
-
-
-def _safe(text: str) -> str:
-    """Name valid as a folder."""
-    return re.sub(r"[^\w.-]+", "_", text).strip("_")
 
 
 def analyse(app, cfg, lim, output: Path) -> dict:
@@ -98,45 +90,35 @@ def analyse(app, cfg, lim, output: Path) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--project", required=True)
-    parser.add_argument("--study-case", default=None,
-                        help="study case (default: the last active one)")
-    parser.add_argument("--scenario", action="append", default=None,
-                        help="operation scenario to analyse (repeatable)")
-    parser.add_argument("--all-scenarios", action="store_true",
-                        help="analyse every operation scenario of the project")
-    parser.add_argument("--output", default=None,
-                        help="output folder (with several scenarios, one subfolder each)")
+    cli.add_project_args(parser, study_case_help="study case (default: the last active one)")
+    cli.add_scenario_args(parser, help="operation scenario to analyse (repeatable)",
+                          all_scenarios_help="analyse every operation scenario of the project")
+    cli.add_output_arg(parser, help="output folder (with several scenarios, one subfolder each)")
     args = parser.parse_args()
 
     cfg = config.load()
     lim = config.limits(cfg)
 
-    app = connect(cfg)
-    activate_project(app, args.project, args.study_case)
-    print(f"Project: {args.project}  |  Study case: {app.GetActiveStudyCase().loc_name}")
+    app = cli.open_project(args, cfg)
+    print(cli.banner(app, args.project))
     print(f"Limits: {lim.describe()}")
 
     several = bool(args.all_scenarios or (args.scenario and len(args.scenario) > 1))
     base = Path(args.output) if args.output else config.output_dir(cfg)
 
     def folder() -> Path:
-        sc = _safe(name_of(app.GetActiveScenario()) or "no_scenario")
+        sc = cli.safe_name(name_of(app.GetActiveScenario()) or "no_scenario")
         if args.output and not several:
             return base
         if args.output:
             return base / sc
-        return base / f"lf_{_safe(args.project)}_{sc}"
+        return base / f"lf_{cli.safe_name(args.project)}_{sc}"
 
-    if args.scenario or args.all_scenarios:
-        summaries = [analyse(app, cfg, lim, folder())
-                     for _ in iter_scenarios(app, args.scenario)]
-    else:
-        summaries = [analyse(app, cfg, lim, folder())]
+    summaries = [analyse(app, cfg, lim, folder()) for _ in cli.each_scenario(app, args)]
 
     if several:
         table = pd.DataFrame(summaries)
-        target = base if args.output else base / f"lf_{_safe(args.project)}_summary"
+        target = base if args.output else base / f"lf_{cli.safe_name(args.project)}_summary"
         target.mkdir(parents=True, exist_ok=True)
         table.to_csv(target / "summary.csv", index=False)
         print("\n=== Summary ===")

@@ -35,9 +35,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from pfauto import config  # noqa: E402
+from pfauto import cli, config  # noqa: E402
 from pfauto.diagram import layout, pf_diagram, preview  # noqa: E402
-from pfauto.project import check_write_allowed  # noqa: E402
 
 SHEETS = {"A1": (841.0, 594.0), "A2": (594.0, 420.0), "A3": (420.0, 297.0)}
 
@@ -54,10 +53,9 @@ def main() -> int:
     parser.add_argument("--project")
     parser.add_argument("--diagram", help="diagram (IntGrfnet) that is read or written")
     parser.add_argument("--model", help="model JSON already exported (no PF connection)")
-    parser.add_argument("--apply", action="store_true")
+    cli.add_apply_arg(parser)
     parser.add_argument("--restore", help="JSON of positions to put back")
-    parser.add_argument("--confirm", action="store_true",
-                        help="needed for the projects of [protection].confirm")
+    cli.add_confirm_arg(parser)
     parser.add_argument("--create-from", metavar="DIAGRAM",
                         help="if --diagram does not exist, create it copying this one (with --apply)")
     parser.add_argument("--rows", type=int, nargs="+", help="numbers of rows to try")
@@ -89,10 +87,7 @@ def main() -> int:
     if args.apply or args.restore:
         if args.model or not args.project:
             parser.error("--apply/--restore need --project (and not --model)")
-        try:
-            check_write_allowed(config.protection(cfg), args.project, args.confirm, args.diagram)
-        except PermissionError as exc:
-            parser.error(str(exc))
+        cli.check_write(cfg, args, [args.diagram], parser)
     if (args.hide or args.hide_res) and not args.create_from:
         parser.error("--hide/--hide-res only work on a new copy: --create-from is needed")
 
@@ -102,10 +97,8 @@ def main() -> int:
     else:
         if not args.project:
             parser.error("--project or --model is needed")
-        from pfauto.connection import connect
-        from pfauto.project import activate_project
-        app = connect(cfg)
-        prj = activate_project(app, args.project)
+        app = cli.open_project(args, cfg)
+        prj = app.GetActiveProject()
         if args.create_from and args.apply:
             net = pf_diagram.copy_diagram(prj, args.create_from, args.diagram)
         elif args.create_from:

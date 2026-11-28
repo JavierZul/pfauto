@@ -25,13 +25,12 @@ Exit code: 0 if every contingency is secure, 2 if one is not, 1 on error.
 """
 
 import argparse
-import re
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from pfauto import config  # noqa: E402
+from pfauto import cli, config  # noqa: E402
 from pfauto.analysis.n1 import analyze_n1  # noqa: E402
 from pfauto.attributes import name_of  # noqa: E402
 from pfauto.calculations.contingencies import (N1_CLASSES,  # noqa: E402
@@ -39,17 +38,10 @@ from pfauto.calculations.contingencies import (N1_CLASSES,  # noqa: E402
                                                prepare_contingencies,
                                                run_full_analysis)
 from pfauto.calculations.load_flow import run_load_flow  # noqa: E402
-from pfauto.connection import connect  # noqa: E402
-from pfauto.project import activate_project, iter_scenarios  # noqa: E402
 
 CONSOLE_COLUMNS = ["contingency", "type", "islanding", "islanded_buses", "lost_load_MW",
                    "u_min_pu", "u_min_bus", "u_max_pu", "max_loading_pct",
                    "max_loading_element", "interconnection_MW", "violations"]
-
-
-def _safe(text: str) -> str:
-    """Name valid as a folder."""
-    return re.sub(r"[^\w.-]+", "_", text).strip("_")
 
 
 def analyse(app, lim, classes, native: bool, output: Path) -> bool:
@@ -101,38 +93,30 @@ def analyse(app, lim, classes, native: bool, output: Path) -> bool:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--project", required=True)
-    parser.add_argument("--study-case", default=None,
-                        help="study case (default: the last active one)")
-    parser.add_argument("--scenario", default=None,
-                        help="operation scenario (default: the active one)")
+    cli.add_project_args(parser, study_case_help="study case (default: the last active one)")
+    cli.add_scenario_args(parser, repeatable=False,
+                          help="operation scenario (default: the active one)")
     parser.add_argument("--no-transformers", action="store_true",
                         help="trip only lines and generators")
     parser.add_argument("--no-native", action="store_true",
                         help="do not run the native PF Contingency Analysis")
-    parser.add_argument("--output", default=None, help="output folder")
+    cli.add_output_arg(parser, help="output folder")
     args = parser.parse_args()
 
     cfg = config.load()
     lim = config.limits(cfg)
     classes = tuple(c for c in N1_CLASSES if not (args.no_transformers and c == "ElmTr2"))
 
-    app = connect(cfg)
-    activate_project(app, args.project, args.study_case)
-    print(f"Project: {args.project}  |  Study case: {app.GetActiveStudyCase().loc_name}")
+    app = cli.open_project(args, cfg)
+    print(cli.banner(app, args.project))
     print(f"N-1 limits: {lim.n1().describe()}, no islands with load")
 
     def folder() -> Path:
-        if args.output:
-            return Path(args.output)
-        sc = _safe(name_of(app.GetActiveScenario()) or "no_scenario")
-        return config.output_dir(cfg) / f"n1_{_safe(args.project)}_{sc}"
+        sc = cli.safe_name(name_of(app.GetActiveScenario()) or "no_scenario")
+        return cli.output_path(args, cfg, f"n1_{cli.safe_name(args.project)}_{sc}")
 
-    if args.scenario:
-        secure = all(analyse(app, lim, classes, not args.no_native, folder())
-                     for _ in iter_scenarios(app, [args.scenario]))
-    else:
-        secure = analyse(app, lim, classes, not args.no_native, folder())
+    secure = all([analyse(app, lim, classes, not args.no_native, folder())
+                  for _ in cli.each_scenario(app, args)])
     return 0 if secure else 2
 
 

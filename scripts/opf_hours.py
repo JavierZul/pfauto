@@ -39,22 +39,21 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 import pandas as pd  # noqa: E402
 
-from pfauto import config  # noqa: E402
+from pfauto import cli, config  # noqa: E402
 from pfauto.calculations import opf  # noqa: E402
 from pfauto.calculations import quasi_dynamic as qd  # noqa: E402
 from pfauto.calculations.load_flow import run_load_flow  # noqa: E402
-from pfauto.connection import connect  # noqa: E402
 from pfauto.models.temporary import temporary_changes  # noqa: E402
-from pfauto.project import activate_project, activate_scenario  # noqa: E402
+from pfauto.project import activate_scenario  # noqa: E402
 from pfauto.timeseries import analysis as an  # noqa: E402
 from pfauto.timeseries.dispatch import Hour  # noqa: E402
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--project", required=True)
-    parser.add_argument("--study-case", default=None)
-    parser.add_argument("--scenario", required=True, help="the one of quasi_dynamic.py")
+    cli.add_project_args(parser)
+    cli.add_scenario_args(parser, repeatable=False, required=True,
+                          help="the one of quasi_dynamic.py")
     parser.add_argument("--results", default=None,
                         help="folder of quasi_dynamic.py (default: the latest)")
     parser.add_argument("--levels", default="ABCD")
@@ -81,8 +80,7 @@ def main() -> int:
                          "scripts/quasi_dynamic.py again")
     print(f"{folder.name}: {len(bad)} hours that do not comply")
 
-    app = connect(cfg)
-    activate_project(app, args.project, args.study_case)
+    app = cli.open_project(args, cfg)
     activate_scenario(app, args.scenario)
     m = qd.read_model(app, plants, units)
     gens = {n: m.gens[n] for n in sorted(m.in_service)}

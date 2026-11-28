@@ -18,9 +18,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from pfauto import config  # noqa: E402
-from pfauto.connection import connect  # noqa: E402
-from pfauto.project import activate_project  # noqa: E402
+from pfauto import cli, config  # noqa: E402
 
 CAND_NET = ["pDataFolder", "Format", "iFrmt", "sFormat", "rSizeX", "rSizeY",
             "iOrient", "rScale", "iDrwType", "iGrdTyp", "rGrid", "iSnap",
@@ -69,13 +67,13 @@ def attribute_names(obj):
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--project", required=True)
+    cli.add_project_args(parser, study_case=False)
     parser.add_argument("--diagram", required=True)
     args = parser.parse_args()
 
     cfg = config.load()
-    app = connect(cfg)
-    prj = activate_project(app, args.project)
+    app = cli.open_project(args, cfg)
+    prj = app.GetActiveProject()
 
     grids = list(prj.GetContents("*.IntGrfnet", 1))
     print("IntGrfnet of the project:")

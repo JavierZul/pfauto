@@ -24,7 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 import pandas as pd  # noqa: E402
 
-from pfauto import config  # noqa: E402
+from pfauto import cli, config  # noqa: E402
 from pfauto.connection import connect  # noqa: E402
 from pfauto.models import renaming  # noqa: E402
 from pfauto.project import activate_project  # noqa: E402
@@ -48,9 +48,9 @@ def copy_project(app, project: str, copy_name: str):
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--project", required=True)
+    cli.add_project_args(parser, study_case=False)
     parser.add_argument("--table", required=True, help="CSV with columns class, current, new")
-    parser.add_argument("--apply", action="store_true", help="write the changes")
+    cli.add_apply_arg(parser, help="write the changes")
     parser.add_argument("--backup", help="name of the backup copy made first")
     args = parser.parse_args()
 

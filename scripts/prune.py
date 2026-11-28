@@ -19,51 +19,38 @@ It writes output/pruning_<scenario>_<date>.csv (and pruning_log_*.csv if applied
 """
 
 import argparse
-import re
 import sys
 from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from pfauto import config  # noqa: E402
+from pfauto import cli, config  # noqa: E402
 from pfauto.analysis import pruning  # noqa: E402
-from pfauto.connection import connect  # noqa: E402
-from pfauto.project import (activate_project, activate_scenario,  # noqa: E402
-                            check_write_allowed, save_active_scenario)
-
-
-def _safe(text: str) -> str:
-    return re.sub(r"[^\w.-]+", "_", text).strip("_")
+from pfauto.project import activate_scenario, save_active_scenario  # noqa: E402
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--project", required=True)
-    parser.add_argument("--study-case", default=None)
-    parser.add_argument("--scenario", required=True)
+    cli.add_project_args(parser)
+    cli.add_scenario_args(parser, repeatable=False, required=True)
     parser.add_argument("--elements", nargs="+", default=[])
     parser.add_argument("--condensers", action="store_true",
                         help="add the synchronous condensers as candidates")
     parser.add_argument("--n1", action="store_true", help="also require a secure N-1")
     parser.add_argument("--greedy", action="store_true", help="accumulate removals in order")
-    parser.add_argument("--apply", action="store_true",
-                        help="with --greedy: leave the removed ones out and save the scenario")
-    parser.add_argument("--confirm", action="store_true",
-                        help="needed for the projects of [protection].confirm")
+    cli.add_apply_arg(parser,
+                      help="with --greedy: leave the removed ones out and save the scenario")
+    cli.add_confirm_arg(parser)
     args = parser.parse_args()
     if args.apply and not args.greedy:
         parser.error("--apply only makes sense with --greedy")
 
     cfg = config.load()
     if args.apply:
-        try:
-            check_write_allowed(config.protection(cfg), args.project, args.confirm)
-        except PermissionError as exc:
-            parser.error(str(exc))
+        cli.check_write(cfg, args, parser=parser)
     lim = config.limits(cfg)
-    app = connect(cfg)
-    activate_project(app, args.project, args.study_case)
+    app = cli.open_project(args, cfg)
     activate_scenario(app, args.scenario)
 
     candidates = pruning.find_candidates(app, args.elements) if args.elements else []
@@ -75,7 +62,7 @@ def main() -> int:
     criterion = pruning.n1_criterion(lim) if args.n1 else pruning.lf_criterion(lim)
 
     output = config.output_dir(cfg)
-    stamp = f"{_safe(args.scenario)}_{datetime.now():%Y%m%d_%H%M%S}"
+    stamp = f"{cli.safe_name(args.scenario)}_{datetime.now():%Y%m%d_%H%M%S}"
     if args.greedy:
         table, log = pruning.greedy_prune(app, candidates, criterion, apply=args.apply)
         removed = table.loc[table["removed"], "element"].tolist()

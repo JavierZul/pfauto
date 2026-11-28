@@ -22,7 +22,6 @@ tolerances; 2 otherwise.
 """
 
 import argparse
-import re
 import sys
 import warnings
 from pathlib import Path
@@ -31,46 +30,37 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 import pandas as pd  # noqa: E402
 
-from pfauto import config  # noqa: E402
+from pfauto import cli, config  # noqa: E402
 from pfauto.calculations.load_flow import run_load_flow  # noqa: E402
-from pfauto.connection import connect  # noqa: E402
 from pfauto.export.pandapower_net import PPOptions, build_net, compare_with_pf  # noqa: E402
-from pfauto.project import activate_project, iter_scenarios  # noqa: E402
 
 TOL_U_PU = 0.005
 TOL_LOSSES = 0.02     # relative
 
 
-def _safe(text: str) -> str:
-    return re.sub(r"[^\w.-]+", "_", text).strip("_")
-
-
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--project", required=True)
-    parser.add_argument("--study-case", default=None)
-    parser.add_argument("--scenario", action="append", required=True,
-                        help="operation scenario (repeatable)")
+    cli.add_project_args(parser)
+    cli.add_scenario_args(parser, required=True, help="operation scenario (repeatable)")
     parser.add_argument("--exclude", action="append", default=[],
                         help="element left out of service in pandapower (repeatable)")
     parser.add_argument("--suffix", default="", help="added to the file and network names")
     parser.add_argument("--net-name", default=None,
                         help="network name in pandapower (default: the project name)")
-    parser.add_argument("--output", default=None)
+    cli.add_output_arg(parser)
     args = parser.parse_args()
 
     import pandapower as pp
 
     cfg = config.load()
     lim, des, res = config.limits(cfg), config.design(cfg), config.res(cfg)
-    output = Path(args.output) if args.output else config.output_dir(cfg) / "pandapower"
+    output = cli.output_path(args, cfg, "pandapower")
     output.mkdir(parents=True, exist_ok=True)
 
-    app = connect(cfg)
-    activate_project(app, args.project, args.study_case)
+    app = cli.open_project(args, cfg)
 
     rows, ok = [], True
-    for sc in iter_scenarios(app, args.scenario):
+    for sc in cli.each_scenario(app, args):
         name = f"{sc.loc_name} {args.suffix}".strip()
         try:
             run_load_flow(app)
@@ -94,14 +84,14 @@ def main() -> int:
             ok = False
             continue
         row["converged"] = True
-        path = output / f"{_safe(name)}.json"
+        path = output / f"{cli.safe_name(name)}.json"
         pp.to_json(net, str(path))
 
         buses, branches, summary = compare_with_pf(app, net)
         row.update(summary)
         if not args.exclude:
-            buses.to_csv(output / f"validation_{_safe(name)}_buses.csv", index=False)
-            branches.to_csv(output / f"validation_{_safe(name)}_branches.csv", index=False)
+            buses.to_csv(output / f"validation_{cli.safe_name(name)}_buses.csv", index=False)
+            branches.to_csv(output / f"validation_{cli.safe_name(name)}_branches.csv", index=False)
             dp = abs(summary["losses_pp_MW"] - summary["losses_pf_MW"]) / summary["losses_pf_MW"]
             row["within_tolerance"] = bool(summary["max_abs_du_pu"] <= TOL_U_PU
                                            and dp <= TOL_LOSSES)

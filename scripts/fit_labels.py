@@ -32,20 +32,17 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from pfauto import config  # noqa: E402
-from pfauto.connection import connect  # noqa: E402
+from pfauto import cli, config  # noqa: E402
 from pfauto.diagram import labels  # noqa: E402
-from pfauto.project import activate_project, check_write_allowed  # noqa: E402
 
 
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("--project", required=True)
+    cli.add_project_args(p, study_case=False)
     p.add_argument("--diagram", action="append", help="diagram to handle (repeatable)")
     p.add_argument("--prefix", help="handle every diagram whose name starts with this")
-    p.add_argument("--apply", action="store_true")
-    p.add_argument("--confirm", action="store_true",
-                   help="needed for the projects of [protection].confirm")
+    cli.add_apply_arg(p)
+    cli.add_confirm_arg(p)
     p.add_argument("--restore", type=Path)
     args = p.parse_args()
 
@@ -54,15 +51,11 @@ def main() -> int:
     cfg = config.load()
     prot = config.protection(cfg)
     if args.apply or args.restore:
-        try:
-            check_write_allowed(prot, args.project, args.confirm)
-            for d in args.diagram or []:
-                check_write_allowed(prot, args.project, args.confirm, d)
-        except PermissionError as exc:
-            sys.exit(str(exc))
+        # None = the project itself, then each diagram.
+        cli.check_write(cfg, args, [None, *(args.diagram or [])])
 
-    app = connect(cfg)
-    prj = activate_project(app, args.project)
+    app = cli.open_project(args, cfg)
+    prj = app.GetActiveProject()
     diagrams = {r.loc_name: r for r in prj.GetContents("*.IntGrfnet", 1)}
     if args.restore:
         n = labels.restore(diagrams, args.restore)
