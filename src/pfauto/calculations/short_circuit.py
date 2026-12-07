@@ -2,7 +2,9 @@
 
 `run_short_circuit(app)` without options computes the three-phase maximum
 Ik'' at every bus according to IEC 60909 (`IEC_MAX_OPTIONS`, verified in
-PowerFactory 2026 SP3; see docs/verified_attributes.md). This matters: the
+PowerFactory 2026 SP3; see docs/verified_attributes.md).
+`run_short_circuit(app, shc_options("1ph", "min"))` computes other fault
+types (`FAULT_TYPES`) and minimum currents. This matters: the
 ComShc of a new study case uses VDE 0102 (`iopt_mde = 0`), not IEC 60909.
 
 The options that are changed are restored at the end (as in
@@ -20,6 +22,28 @@ IEC_MAX_OPTIONS: dict = {
     "iopt_cur": 0,         # 0 maximum, 1 minimum short-circuit currents
     "iopt_allbus": 1,      # fault location: 0 user selection, 1 busbars and junction nodes,
 }                          # 2 all busbars
+
+
+# Fault types: pfauto name -> ComShc `iopt_shc` string (verified 2026-12-07).
+# PF accepts ANY string and then silently computes a three-phase fault, so
+# never pass `iopt_shc` values that are not in this table.
+FAULT_TYPES: dict[str, str] = {
+    "3ph": "3psc",       # three-phase
+    "2ph": "2psc",       # two-phase (line to line)
+    "2ph-g": "2pgf",     # two-phase to ground
+    "1ph": "spgf",       # single-phase to ground
+}
+CURRENTS = {"max": 0, "min": 1}   # `iopt_cur`
+
+
+def shc_options(fault: str = "3ph", currents: str = "max") -> dict:
+    """ComShc options for IEC 60909 at every bus with that fault type and
+    maximum or minimum currents. `shc_options()` == IEC_MAX_OPTIONS."""
+    if fault not in FAULT_TYPES:
+        raise ValueError(f"Unknown fault type {fault!r}; use one of {sorted(FAULT_TYPES)}")
+    if currents not in CURRENTS:
+        raise ValueError(f"currents must be 'max' or 'min', not {currents!r}")
+    return {**IEC_MAX_OPTIONS, "iopt_shc": FAULT_TYPES[fault], "iopt_cur": CURRENTS[currents]}
 
 
 def run_short_circuit(app, options: dict | None = None):

@@ -64,3 +64,48 @@ def test_default_options_iec_max_and_restored():
     run_short_circuit(app)
     assert seen == IEC_MAX_OPTIONS
     assert [shc.GetAttribute(a) for a in IEC_MAX_OPTIONS] == [0, "spgf", 1, 0]
+
+
+def test_shc_options_fault_types_and_minimum():
+    from pfauto.calculations.short_circuit import shc_options
+    assert shc_options() == IEC_MAX_OPTIONS
+    assert shc_options("1ph", "min") == {"iopt_mde": 1, "iopt_shc": "spgf", "iopt_cur": 1,
+                                         "iopt_allbus": 1}
+    assert shc_options("2ph")["iopt_shc"] == "2psc"
+    assert shc_options("2ph-g")["iopt_shc"] == "2pgf"
+    # PF silently computes a three-phase fault for an unknown string: refuse it here.
+    with pytest.raises(ValueError):
+        shc_options("1psc")
+    with pytest.raises(ValueError):
+        shc_options("3ph", "minimum")
+
+
+def test_table_two_phase_reads_faulted_phases_and_three_phase_sk():
+    """Two-phase faults: phase A (no suffix) is 0; B and C carry the fault.
+    Sk'' is shown as sqrt(3)·Un·Ik'' (PF gives it per phase)."""
+    bus = Obj("110 X", "ElmTerm", uknom=110.0, outserv=0,
+              **{"m:Ikss": 0.0, "m:Ikss:B": 2.6019, "m:Ikss:C": 2.6010,
+                 "m:ip:B": 6.0, "m:ip:C": 6.1, "m:Skss": 165.2})
+    t = sc.short_circuit_table(App(ElmTerm=[bus]), fault="2ph")
+    row = t.iloc[0]
+    assert row["Ikss_kA"] == 2.602 and row["ip_kA"] == 6.1
+    assert row["Skss_MVA"] == pytest.approx(3 ** 0.5 * 110 * 2.6019, abs=1e-3)
+    assert pd.isna(row["Ib_kA"])
+
+
+def test_table_single_phase_and_minimum_not_checked():
+    buses = [Obj("110 A", "ElmTerm", uknom=110.0, outserv=0, **{"m:Ikss": 1.6}),
+             Obj("110 B", "ElmTerm", uknom=110.0, outserv=0, **{"m:Ikss": 0.9})]
+    cfg = ShortCircuit(breaking_capacity_ka={110.0: 1.0})
+    t = sc.short_circuit_table(App(ElmTerm=buses), cfg, fault="1ph", currents="min")
+    assert t["bus"].tolist() == ["110 B", "110 A"]          # smallest first
+    assert set(t["status"]) == {sc.NOT_CHECKED}
+    assert t["breaking_kA"].isna().all()
+    with pytest.raises(ValueError):
+        sc.short_circuit_table(App(ElmTerm=buses), fault="spgf")
+
+
+def test_command_file_names():
+    from pfauto.commands.run_short_circuit import file_name
+    assert file_name("High Load") == "shc_High_Load.csv"
+    assert file_name("High Load", "1ph", "min") == "shc_High_Load_1ph_min.csv"

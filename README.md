@@ -83,7 +83,8 @@ unless given `--apply`.
 |---|---|
 | `check-limits` | Load flow + voltage/loading/cos φ/interconnection limits → CSV; exit 2 = violations |
 | `run-n1` | N-1 analysis (regenerates the contingencies of the study case); exit 2 = some not secure |
-| `run-short-circuit` | Ik'' at every bus against the breaking capacity in `[short_circuit]`; exit 2 = exceeded |
+| `run-short-circuit` | Ik'' at every bus against the breaking capacity in `[short_circuit]` (three-phase by default; `--fault 2ph/2ph-g/1ph`, `--minimum`); exit 2 = exceeded |
+| `grid-strength` | Short-circuit ratio (SCR) at the connection points of the RES, with maximum and minimum currents; exit 2 = weak grid |
 | `scenario-report` | LF, limits, losses and demand (+ N-1 with `--n1`) of every scenario → HTML + Excel |
 | `check-demand` | Demand total, residential/industrial split and cos φ per load (`[demand]`); `--fix` corrects cos φ |
 | `check-design` | Design requirements (`[design]`): buses, km of lines and cable, step-up ratios, load nodes |

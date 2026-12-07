@@ -47,6 +47,9 @@ diagrams = []               # e.g. ["Grid"]
 # (typical switchgear values). A bus uses the one of the closest level within
 # tol_kv_pct.
 tol_kv_pct = 10.0
+# pfauto grid-strength: a RES connection point with SCR (Sk''min / rated MW)
+# below scr_min is reported as a weak grid.
+scr_min = 3.0
 [short_circuit.breaking_capacity_ka]
 "20" = 100.0
 "132" = 31.5

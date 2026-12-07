@@ -265,6 +265,7 @@ class ShortCircuit:
     breaking_capacity_ka: dict = field(
         default_factory=lambda: {20.0: 100.0, 132.0: 31.5, 400.0: 50.0})
     tol_kv_pct: float = 10.0         # a 135 kV bus uses the breaking capacity of 132
+    scr_min: float = 3.0             # pfauto grid-strength: below = weak grid
 
     def breaking_capacity(self, kv: float | None) -> float | None:
         """kA of the level closest to `kv` (within `tol_kv_pct`), or None."""
