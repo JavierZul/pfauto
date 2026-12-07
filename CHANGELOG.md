@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **RMS dynamic simulation**: `calculations.rms.rms_session` runs ComInc +
+  ComSim with its own events folder and result object (deleted afterwards,
+  also from the recycle bin, after `app.ResetCalculation()`), restores the
+  ComInc/ComSim options and removes the `IntScn` that ComInc creates. Events:
+  three-phase fault (`EvtShc`) cleared by removing it or by taking the
+  faulted element out of service (`EvtOutage`), and element outages.
+- `pfauto transient-stability`: three-phase fault on a bus or line, one
+  simulation per clearing time (`--clear-ms`), stable unless a synchronous
+  machine slips a pole (`s:outofstep`), largest rotor-angle swing, and the
+  critical clearing time by bisection (`--cct`).
+- `pfauto frequency-response`: trip of a generator; nadir, time of the
+  nadir, RoCoF over a window and final frequency per bus and on average,
+  against the new `[dynamics]` section (`f_nadir_min_hz` 49.2,
+  `rocof_max_hz_s` 1.0, `f_steady_min_hz` 49.8 by default). Warns when an
+  external grid has infinite inertia.
+
+### Documentation
+
+- `docs/verified_attributes.md` (RMS simulation) and
+  `docs/powerfactory_notes.md` (RMS traps): ComInc/ComSim options, events,
+  result reading, signals, and the cases where ComSim returns 0 although the
+  result is useless.
+
 ## [0.5.0] - 2026-12-07
 
 ### Added

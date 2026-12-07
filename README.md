@@ -93,6 +93,8 @@ unless given `--apply`.
 | `export-pandapower` | Grid → pandapower JSON, with a load-flow comparison against PF |
 | `export-pfd` | Project → `.pfd`, re-imported and compared scenario by scenario |
 | `hosting-capacity` | MW of new generation (cos φ = 1) that fit at each bus before a new violation, in N and optionally N-1 → CSV |
+| `transient-stability` | RMS: three-phase fault on a bus or line, stable or not for each clearing time, critical clearing time (`--cct`) |
+| `frequency-response` | RMS: trip of a generator; frequency nadir, RoCoF and final value against `[dynamics]` |
 | `prune` | Which elements can be removed without violations (one by one or greedy) |
 | `run-opf` | OPF (minimum losses) against the manual dispatch; does not write to the model |
 | `quasi-dynamic` | Hourly series of load and RES in PF (native `ComStatsim` or one LF per hour) |

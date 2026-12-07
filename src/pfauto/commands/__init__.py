@@ -26,6 +26,8 @@ COMMANDS: dict[str, str] = {
     "check-demand": "check the demand composition of [demand] (--fix writes to the model)",
     "check-design": "check the grid design requirements of [design]",
     "hosting-capacity": "how many MW of new generation fit at each bus (N and N-1)",
+    "transient-stability": "RMS: three-phase fault, clearing times and critical clearing time",
+    "frequency-response": "RMS: loss of a generator, frequency nadir, RoCoF and final value",
     "prune": "which elements can be removed without violations",
     "run-opf": "optimal power flow (minimum losses) against the manual dispatch",
     "quasi-dynamic": "quasi-dynamic simulation with hourly load and RES series",

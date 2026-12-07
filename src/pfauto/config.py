@@ -304,3 +304,25 @@ def hosting_capacity(cfg: dict) -> HostingCapacity:
     if values.get("kv_levels") is not None:
         values["kv_levels"] = [float(v) for v in values["kv_levels"]]
     return HostingCapacity(**values)
+
+
+@dataclass(frozen=True)
+class Dynamics:
+    """RMS simulation settings and frequency limits (section [dynamics]).
+
+    The frequency limits default to Continental Europe practice (50 Hz):
+    nadir >= 49.2 Hz, |RoCoF| <= 1 Hz/s over 0.5 s and quasi-steady state
+    >= 49.8 Hz. None disables a check.
+    """
+    dt_s: float = 0.01                 # integration step
+    tstop_fault_s: float = 5.0         # simulated time after a fault
+    tstop_frequency_s: float = 20.0    # simulated time after a generator trip
+    rocof_window_s: float = 0.5
+    f_nadir_min_hz: float | None = 49.2
+    rocof_max_hz_s: float | None = 1.0
+    f_steady_min_hz: float | None = 49.8
+
+
+def dynamics(cfg: dict) -> Dynamics:
+    """Configuration of [dynamics]; missing values take the default."""
+    return Dynamics(**cfg.get("dynamics", {}))

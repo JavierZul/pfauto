@@ -63,6 +63,16 @@ max_mw = 500.0
 step_mw = 5.0
 # kv_levels = [132.0, 400.0]
 
+[dynamics]
+# pfauto transient-stability / frequency-response (RMS simulation).
+dt_s = 0.01
+tstop_fault_s = 5.0
+tstop_frequency_s = 20.0
+rocof_window_s = 0.5
+f_nadir_min_hz = 49.2       # frequency limits after losing a generator (50 Hz grid)
+rocof_max_hz_s = 1.0
+f_steady_min_hz = 49.8
+
 # --- Optional sections (examples) --------------------------------------------
 #
 # [technologies]                # technology of each generator from its name
