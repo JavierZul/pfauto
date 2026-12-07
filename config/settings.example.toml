@@ -52,6 +52,14 @@ tol_kv_pct = 10.0
 "132" = 31.5
 "400" = 50.0
 
+[hosting_capacity]
+# pfauto hosting-capacity: largest injection tried at each bus, resolution of
+# the result and, when no --bus is given, the levels evaluated (omit kv_levels
+# to evaluate every busbar in service).
+max_mw = 500.0
+step_mw = 5.0
+# kv_levels = [132.0, 400.0]
+
 # --- Optional sections (examples) --------------------------------------------
 #
 # [technologies]                # technology of each generator from its name

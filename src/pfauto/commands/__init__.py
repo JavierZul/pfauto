@@ -24,6 +24,7 @@ COMMANDS: dict[str, str] = {
     "scenario-report": "LF, limits, losses, demand (+N-1) of every scenario -> HTML + Excel",
     "check-demand": "check the demand composition of [demand] (--fix writes to the model)",
     "check-design": "check the grid design requirements of [design]",
+    "hosting-capacity": "how many MW of new generation fit at each bus (N and N-1)",
     "prune": "which elements can be removed without violations",
     "run-opf": "optimal power flow (minimum losses) against the manual dispatch",
     "quasi-dynamic": "quasi-dynamic simulation with hourly load and RES series",
