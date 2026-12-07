@@ -53,13 +53,17 @@ def _machines(df: pd.DataFrame, var: str) -> list[str]:
 
 def stability_summary(df: pd.DataFrame, t_event: float = 0.0) -> dict:
     """Stable or not, first machine out of step and largest angle swing
-    (unwrapped `s:firel` minus its value just before `t_event`)."""
+    (unwrapped `s:firel` minus its value just before `t_event`). In an
+    unstable case the swing is measured only up to the first pole slip (after
+    it the angle of the runaway machine grows without bound)."""
     first, t_first = "", None
     for m in _machines(df, "s:outofstep"):
         hits = df.loc[df[f"{m}|s:outofstep"] >= 0.5, "t"]
         if not hits.empty and (t_first is None or hits.iloc[0] < t_first):
             first, t_first = m, float(hits.iloc[0])
     swing, swing_machine = 0.0, ""
+    if t_first is not None:
+        df = df[df["t"] <= t_first]
     before = df["t"] < t_event
     for m in _machines(df, "s:firel"):
         angle = np.degrees(np.unwrap(np.radians(df[f"{m}|s:firel"].to_numpy(dtype=float))))
@@ -69,7 +73,8 @@ def stability_summary(df: pd.DataFrame, t_event: float = 0.0) -> dict:
             swing, swing_machine = dev, m
     stable = t_first is None
     return {"stable": stable, "status": OK if stable else UNSTABLE,
-            "first_out_of_step": first, "t_out_of_step_s": t_first,
+            "first_out_of_step": first,
+            "t_out_of_step_s": float("nan") if t_first is None else t_first,
             "max_swing_deg": round(swing, 2), "max_swing_machine": swing_machine}
 
 

@@ -71,6 +71,7 @@ After touching `connection.py`, `project.py`, `calculations/` or `models/`, run 
 
 - The single-line diagram cannot be created by script; engine mode has no graphics board (export PDFs from the GUI).
 - `Delete()` moves projects to the PF recycle bin; `project.purge_from_recycle_bin` removes them for good (the validation does it with its own project).
+- RMS studies do not read the output window: "No convergence" warnings (e.g. frequency collapse in an island) are not detected, and `ComSim` still returns 0.
 - `export_grid()` only includes objects relevant for the active study case. `export-pandapower` and `export-tables` skip `ElmTr3`, `ElmShnt` and series elements (`ElmSind`, `ElmScap`).
 
 ## Rules

@@ -28,6 +28,7 @@ def signals(stable=True):
 def test_stability_summary_stable():
     s = dy.stability_summary(signals(True))
     assert s["stable"] and s["status"] == dy.OK and s["first_out_of_step"] == ""
+    assert np.isnan(s["t_out_of_step_s"])
     assert s["max_swing_machine"] == "G1" and s["max_swing_deg"] == pytest.approx(20, abs=0.1)
 
 
@@ -35,7 +36,8 @@ def test_stability_summary_unstable_unwraps_angle():
     s = dy.stability_summary(signals(False))
     assert not s["stable"] and s["status"] == dy.UNSTABLE
     assert (s["first_out_of_step"], s["t_out_of_step_s"]) == ("G2", pytest.approx(0.6))
-    assert s["max_swing_machine"] == "G2" and s["max_swing_deg"] > 700   # unwrapped
+    # unwrapped through the +-180 wrap, but only up to the pole slip at 0.6 s
+    assert s["max_swing_machine"] == "G2" and s["max_swing_deg"] == pytest.approx(240, abs=1)
 
 
 def test_frequency_metrics_uneven_time():
