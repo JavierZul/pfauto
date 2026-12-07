@@ -225,7 +225,7 @@ report, `iopt_asc = 1`, and from the results):
 | Attribute | Values |
 |---|---|
 | `iopt_mde` (Method) | 0 = VDE 0102 Part 0 / DIN EN 60909-0, **1 = IEC 60909**, 2 = ANSI (no `m:Ikss`), 3 = complete (pre-fault LF), 4 = IEC 61363 (pre-fault LF), 5 = IEC 61660 (DC), 6 = ANSI/IEEE 946 (DC), 7 = VDE 0102 Part 10 (DC). **A new study case uses 0 (VDE)**, and so did the test grid; 0 and 1 give the same Ik'' in both |
-| `iopt_shc` (Fault Type) | String; `"3psc"` = three-phase |
+| `iopt_shc` (Fault Type) | String: **`"3psc"`** three-phase, **`"2psc"`** two-phase, **`"spgf"`** single-phase to ground, **`"2pgf"`** two-phase to ground (2026-12-07). Any other string is stored and runs **without error as three-phase** (see below) |
 | `iopt_cur` (Calculate) | **0 = maximum**, 1 = minimum short-circuit currents (the minimum uses `ElmXnet.snssmin`/`rntxnmin` and c_min) |
 | `iopt_allbus` (Fault location) | 0 = user selection (`shcobj`; fails without one: "Please select valid fault locations"), **1 = busbars and junction nodes**, 2 = all busbars (the default). 1 and 2 gave results on the same buses in the two-bus case (also with a junction node) and in the test grid (49 busbars) |
 | `cfac`, `iopt_cdef` | Voltage factor c (1.1) and how it is defined (0 = standard table) |
@@ -234,6 +234,91 @@ report, `iopt_asc = 1`, and from the results):
 
 `calculations.short_circuit.IEC_MAX_OPTIONS` = `iopt_mde` 1, `iopt_shc`
 "3psc", `iopt_cur` 0, `iopt_allbus` 1.
+
+#### Fault types, minimum currents and converter contribution (verified 2026-12-07)
+
+Checked on the two-bus validation project rebuilt with `models.two_bus.build`
+(110 kV, line 5 + j20 Ω; zero sequence added by hand) and read-only on the
+test grid (49 busbars, one `ElmXnet`, eight `ElmGenstat`). Names found in
+`datascheme.db` and confirmed with `HasAttribute` + `GetAttributeDescription`.
+
+**Fault type strings.** The four valid values run with `iopt_mde` = 1 (IEC
+60909) and 0 (VDE), maximum and minimum (`iopt_cur` 0 and 1), `Execute()` = 0.
+The ASCII report (`iopt_asc` = 1) names them "3-Phase Short-Circuit",
+"2-Phase Short-Circuit", "Single Phase to Ground", "2-Phase to Ground". A
+wrong string (`"1psc"`, `"1pgf"`, `"xxxx"`) is accepted by `SetAttribute`,
+read back unchanged, and the calculation runs **as three-phase without a
+warning** (the report shows the raw string). Prefixes are worse: `"sp"` and
+`"2p"` make the report say "Single Phase to Ground" / "2-Phase Short-Circuit"
+while the results are still three-phase. Only use the four exact strings.
+
+**Results on `ElmTerm` for unbalanced faults.** The faulted phases for PF
+are A (single-phase) and B, C (two-phase):
+
+| Attribute | Meaning |
+|---|---|
+| `m:Ikss` (kA) | Ik'' of **phase A**. Single-phase: the fault current (= `m:Ikss:A` = `m:I0x3`). **Two-phase and two-phase-to-ground: 0** (phase A is healthy) |
+| `m:Ikss:A`, `m:Ikss:B`, `m:Ikss:C` | Ik'' per phase. Two-phase faults: use `m:Ikss:B` / `m:Ikss:C` (equal for `2psc`; slightly different for `2pgf`) |
+| `m:Skss`, `m:Skss:A/B/C` (MVA) | **Per-phase power for unbalanced faults: Un · Ik'' / √3**, not √3 · Un · Ik'' (single-phase at bus 1: 1666.7 MVA = 5000 / 3 with Ik'' = Ik3''). For `3psc` it is √3 · Un · Ik'' |
+| `m:ip`, `m:ip:A/B/C`, `m:Ib`, `m:Ib:A/B/C`, `m:Ith`, `m:Ith:A` | Same pattern as `m:Ikss`: without a suffix they are phase A (0 for two-phase faults) |
+| `m:I0x3` | 3·I0 (earth current); 0 for `2psc`. Only exists after an unbalanced fault |
+| `m:I0`, `m:I1`, `m:I2` | Sequence currents (kA). Only after an unbalanced fault |
+| `m:R0`, `m:X0`, `m:R1`, `m:X1`, `m:R2`, `m:X2`, `m:Z0`, `m:Z1`, `m:Z2` (Ω) | Sequence impedances at the fault location; only after an unbalanced fault (`m:R`, `m:X` always) |
+| `m:u`, `m:u:A/B/C` (pu), `m:U:A/B/C` (kV) | Voltages at the fault location during the fault |
+
+**Zero-sequence data used** (all on the live objects; "max"/"min" = the
+maximum/minimum short-circuit case):
+
+| Class | Attribute | Notes |
+|---|---|---|
+| `ElmXnet` | `snss`, `rntxn`, `cmax` | Sk''max [MVA], R/X max, c max (1.1) |
+| `ElmXnet` | `snssmin`, `rntxnmin`, `cmin`, `xntrnmin` | Sk''min [MVA], R/X min, c min (1.0), X/R min. **Default `snssmin` = 8000 MVA, larger than the default `snss` = 5000**: set it when creating an external grid |
+| `ElmXnet` | `x0tx1`, `r0tx0`, `x0tx1min`, `r0tx0min` | X0/X1 and R0/X0, max and min (defaults 1.0 and 0.1) |
+| `ElmXnet` | `z2tz1`, `z2tz1min`, `C0` | Z2/Z1 (1.0) and C0 [µF] |
+| `TypLne` | `rline0`, `xline0` [Ω/km] | Zero-sequence R0', X0' (default **0**: a single-phase fault then sees no line zero-sequence impedance). Also `cline0` [µF/km], `bline0` [µS/km] |
+| `ComShc` | `cfac_min` | 0.95 ("Equivalent voltage source factor"); with `iopt_cdef` = 0 the minimum run used c = 1.0 at 110 kV, not this value |
+
+**Two-bus check (IEC 60909, max).** Grid Sk'' = 5000 MVA, R/X = 0.1,
+X0/X1 = 1, R0/X0 = 0.1; line Z1 = 5 + j20 Ω, Z0 = 15 + j60 Ω. Textbook
+values: Ik3'' = c·Un / (√3·|Z1|), Ik2'' = c·Un / |2·Z1|, Ik1'' = √3·c·Un / |2·Z1 + Z0|.
+
+| Bus | Ik3'' PF / formula [kA] | Ik2'' PF (`m:Ikss:B`) / formula | Ik1'' PF (`m:Ikss`) / formula |
+|---|---|---|---|
+| Bus 1 | 26.2432 / 26.2432 | 22.7273 / 22.7273 | 26.2432 / 26.2432 |
+| Bus 2 | 3.0044 / 3.0044 | 2.6019 / 2.6019 | 1.8883 / 1.8883 |
+
+Single-phase at bus 2: `m:I0` = `m:I1` = `m:I2` = 0.6294 kA, `m:Skss` =
+119.93 MVA (= 110 · 1.8883 / √3), `m:ip` = 4.027 kA.
+
+**Minimum currents (`iopt_cur` = 1)** use `snssmin`, `rntxnmin`, c = 1.0 and
+the **line resistance at 80 °C** (R × 1.24). Two-bus with `snssmin` = 2500
+MVA: Ik3'' = 13.1216 kA at bus 1 (formula 13.1216) and 2.4712 kA at bus 2;
+with the line R × 1.24 the formula gives 2.4712 (2.4989 with R at 20 °C).
+Single-phase minimum at bus 2: 1.6016 kA (formula with R1, R0 × 1.24:
+1.6016). On the test grid (`snss` 10000 / `snssmin` 8000 MVA) the minimum is
+lower at all 49 busbars, typically 9-10 %. On the 20 kV generator buses
+behind delta windings the single-phase Ik'' is 0 (no zero-sequence path).
+
+**Contribution of `ElmGenstat` (converters).** With IEC 60909 and VDE
+(`iopt_mde` 1 and 0) a static generator contributes **only what is entered
+as a current source**, added to Ik'' of the fault:
+
+| Attribute (`ElmGenstat`) | Effect (two-bus, generator of 100 MVA at bus 2) |
+|---|---|
+| `Ikss3PF` [kA] | "Initial symmetrical short-circuit current contribution: Three-phase faults". Added to Ik''3 of the **maximum** run: 3.0044 → 3.5044 kA with 0.5; `m:ip` + √2 · 0.5. **Default 0 = no contribution** |
+| `Ikss1PF`, `Ikss2PF` [kA] | Same for single-phase (`spgf`: 3.0044 → 3.3044 with 0.3) and two-phase faults (`2psc`, `m:Ikss:B`: 2.6019 → 2.9483 with 0.4) |
+| `IkPFmax` [kA] | Steady-state contribution: changes `m:Ik` and `m:Ib` (3.0044 → 3.6044 with 0.6), not `m:Ikss` |
+| `IkPFmin`, `IkWDmax`, `IkWDmin` [kA] | No effect seen on the minimum run (`iopt_cur` = 1 ignores all of the above) |
+| `iShcModel` | "Short-Circuit Model": 0 equivalent synchronous machine, 1 dynamic voltage support, 2 doubly fed asynchronous generator, 3 full size converter. **No effect with IEC/VDE**; used by the complete method (`iopt_mde` = 3: 3.27 kA with 3 vs 2.74 kA with 0) |
+| `Kfactor` (2.0), `Ikss` [kA] ("Max. Fault Contribution: Subtransient Short-Circuit Current"), `iNoShcContr`, `ip_ctrl`, `ip_mode`, `shcDeadband`, `r2shc`/`x2shc` (99999 pu), `R0toR1`/`X0toX1` | No effect with IEC/VDE in the cases tried; `Ikss` does change the complete method (3.24 kA with 0.5) |
+| `Inom` [kA] | Rated current (= `sgn` / (√3 · Un)) |
+
+Not found on `ElmGenstat`: `iSkss`, `kfactor`, `IthreshSHC`, `iShcProt`.
+
+On the test grid all eight `ElmGenstat` have `Ikss3PF` = `Ikss1PF` =
+`Ikss2PF` = 0, so they add nothing: putting them all out of service
+(temporarily, restored, scenario not saved) left Sk'' unchanged at every
+busbar. They connect directly to HV busbars (no step-up `ElmTr2`).
 
 ### SVS, shunts, three-winding transformers and series elements (verified 2026-12-07)
 

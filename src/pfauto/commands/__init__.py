@@ -20,7 +20,8 @@ COMMANDS: dict[str, str] = {
     # Analysis
     "check-limits": "load flow + voltages, loadings, cos phi, interconnection vs [limits]",
     "run-n1": "N-1 with the PF contingency tool (exit 2 = some not secure)",
-    "run-short-circuit": "three-phase short circuit at every bus vs breaking capacity",
+    "run-short-circuit": "short circuit (3ph, 2ph, 1ph; max or min) at every bus vs breaking capacity",
+    "grid-strength": "short-circuit ratio (SCR) at the connection points of the RES",
     "scenario-report": "LF, limits, losses, demand (+N-1) of every scenario -> HTML + Excel",
     "check-demand": "check the demand composition of [demand] (--fix writes to the model)",
     "check-design": "check the grid design requirements of [design]",

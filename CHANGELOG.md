@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Grid strength**: `pfauto grid-strength` (`analysis.grid_strength`)
+  computes the short-circuit ratio SCR = Sk'' / rated P at each bus where
+  in-service static generators connect, with maximum and minimum currents
+  (three-phase, IEC 60909), leaving out the plants' own contribution
+  (`Ikss3PF`/`Ikss1PF`/`Ikss2PF` set to 0 during the run and restored). A bus
+  with SCR (minimum currents) below `[short_circuit] scr_min` (default 3) is
+  `WEAK`; exit code 2.
+- `pfauto run-short-circuit --fault 3ph|2ph|2ph-g|1ph` (repeatable) and
+  `--minimum`; `calculations.short_circuit.shc_options(fault, currents)` and
+  `FAULT_TYPES`; `analysis.short_circuit.short_circuit_table(app, sc, fault,
+  currents)` reads the faulted phases of two-phase faults (`m:Ikss:B`/`:C`)
+  and always reports Sk'' as √3·Un·Ik''. Minimum currents get the state
+  `NOT_CHECKED` (not compared with the breaking capacity). The three-phase
+  maximum keeps its output file name `shc_<scenario>.csv`.
+
+### Documentation
+
+- `docs/verified_attributes.md`: ComShc fault-type strings (a wrong string
+  silently computes a three-phase fault), results of unbalanced faults per
+  phase, zero-sequence and minimum-current data of `ElmXnet`/`TypLne`, and
+  how an `ElmGenstat` contributes to IEC 60909 short circuits, checked
+  against textbook values on the two-bus case.
+
 ## [0.4.0] - 2026-12-07
 
 ### Added
