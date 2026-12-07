@@ -108,6 +108,48 @@ not obvious from the documentation.
   generator in service Ik1'' was 3-14 % above Ik3'' on the test grid; with
   it out of service Ik1'' = 0 (the row is kept, with 0).
 
+## RMS simulation
+
+Verified 2026-12-07 (PF 2026 SP3); attribute names in
+`docs/verified_attributes.md`.
+
+- **`ComSim.Execute()` returns 0 even when the result is useless.** A pole
+  slip, a switch event that found no breaker, and hundreds of "No
+  convergence" warnings (frequency falling to negative values) all ended
+  with code 0 and "Simulation successfully executed". Check `s:outofstep`
+  and the output window (`warn` lines, "is not possible").
+- **`EvtSwitch` needs a `StaSwitch` in the cubicle**: without one the
+  output window says "Switch event '...' is not possible. No valid switch
+  found" and the simulation goes on as if nothing happened. Cubicles created
+  by script have no breaker; `EvtOutage` works without one.
+- **Events cannot be deleted while a simulation is loaded**: after `ComSim`,
+  `Delete()` on an event returns 1 and leaves it there; after
+  `app.ResetCalculation()` it returns 0. Events that are not deleted run
+  again in the next simulation (an old clearing event at 100 ms made a
+  500 ms fault look stable).
+- Events do not change the model: after the simulation the breakers opened
+  by `EvtSwitch` read `on_off` 1 and a generator taken out by `EvtOutage`
+  reads `outserv` 0.
+- `ComInc.Execute()` runs a load flow itself when the current one is not
+  valid (no load flow is needed beforehand), **creates `IntScn` "Simulation
+  Scan" in the study case** and sets `ComInc.p_simscn` to it, and PF
+  rewrites `ComInc.dtout` (= `mult_out` · `dtgrd`). To leave the study
+  case as it was: delete the `IntScn`, then set `p_simscn` and `dtout` back.
+- A new study case has no result object (`ComInc.p_resvar` = `None`).
+  `app.GetFromStudyCase("ElmRes")` creates one named "Results". To keep
+  away from the user's objects, create your own `IntEvt` and `ElmRes` in the
+  study case, point `p_event` and `p_resvar` to them, and delete them
+  afterwards.
+- The time column (`GetValue(row, -1)`) is not evenly spaced: every event
+  adds rows and shifts later samples (e.g. 0.1017 s, 4.9817 s). Use it
+  rather than assuming `row · dtgrd`.
+- The default `ElmXnet` has infinite inertia (`tag` = 999999): tripping a
+  generator hardly moves the frequency. Without frequency control
+  (`ElmXnet.K` = 0 and no governors) the frequency keeps falling.
+- With no AVR or governor models (no `ElmComp`), a synchronous machine keeps
+  its excitation (`s:ve`) and turbine power (`s:pt`) constant. After a pole
+  slip its speed keeps rising (1.3 pu after a few seconds).
+
 ## Single-line diagram
 
 - Creating `IntGrfnet` / `IntGrf` / `IntGrfcon` from scratch does not work
