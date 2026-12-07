@@ -148,7 +148,7 @@ def fake_app(monkeypatch):
     old_scan = Obj("My scan", "IntScn")
     inc = Obj("inc", "ComInc", iopt_sim="rms", iopt_net="sym", dtgrd=0.005, tstart=0.0,
               p_event=None, p_resvar=None, p_simscn=old_scan, dtout=0.01)
-    sim = Obj("sim", "ComSim", tstop=1.0)
+    sim = Obj("sim", "ComSim", tstop=1.0, dtstop=0.0)
 
     def inc_execute():
         scan = case.CreateObject("IntScn", "Simulation Scan")
@@ -159,6 +159,8 @@ def fake_app(monkeypatch):
 
     def sim_execute():
         log["loaded"] = True
+        # PF rewrites the relative stop time when it runs
+        sim.SetAttribute("dtstop", sim.GetAttribute("tstop") - inc.GetAttribute("tstart"))
         return 0
     inc.Execute, sim.Execute = inc_execute, sim_execute
     # Obj stores attributes set with "." as Python attributes: route them
@@ -222,7 +224,7 @@ def test_rms_session_runs_and_cleans_up(monkeypatch):
     assert (inc.GetAttribute("dtout"), inc.GetAttribute("dtgrd"), inc.GetAttribute("tstart"),
             inc.GetAttribute("p_event"), inc.GetAttribute("p_resvar")) == (0.01, 0.005, 0.0,
                                                                           None, None)
-    assert sim.GetAttribute("tstop") == 1.0
+    assert (sim.GetAttribute("tstop"), sim.GetAttribute("dtstop")) == (1.0, 0.0)
 
 
 def test_rms_session_cleans_up_after_error(monkeypatch):
