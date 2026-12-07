@@ -297,7 +297,9 @@ with the line R × 1.24 the formula gives 2.4712 (2.4989 with R at 20 °C).
 Single-phase minimum at bus 2: 1.6016 kA (formula with R1, R0 × 1.24:
 1.6016). On the test grid (`snss` 10000 / `snssmin` 8000 MVA) the minimum is
 lower at all 49 busbars, typically 9-10 %. On the 20 kV generator buses
-behind delta windings the single-phase Ik'' is 0 (no zero-sequence path).
+behind the delta winding of a YNd transformer the single-phase Ik'' is 0
+only when the generator there is out of service (no zero-sequence path);
+with it in service (`TypSym.x0sy` 0.1 pu) Ik1'' is 3-14 % above Ik3''.
 
 **Contribution of `ElmGenstat` (converters).** With IEC 60909 and VDE
 (`iopt_mde` 1 and 0) a static generator contributes **only what is entered

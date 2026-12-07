@@ -93,6 +93,20 @@ not obvious from the documentation.
   but the report says "VDE 0102" and other results may differ.
   `calculations.short_circuit.run_short_circuit` sets IEC 60909, three-phase,
   maximum currents at every bus, and restores the options afterwards.
+- **A minimum-current run (`iopt_cur = 1`) gives slightly different Ik''
+  depending on whether a maximum run came before it in the same session**
+  (PF 2026 SP3, test grid, 2026-12-07): the first minimum runs after
+  activating the project agree with each other, and every minimum run after
+  any maximum run agrees with the others, but the two sets differ by up to
+  0.07 % (e.g. 20.698 vs 20.684 kA). The ComShc options read before and
+  after are identical and a new session starts again from the first set, so
+  nothing is written to the model; the cause was not found. The maximum
+  results do not depend on the order. `grid-strength` runs maximum then
+  minimum; `run-short-circuit --minimum` runs only minimum.
+- A single-phase fault on the LV side of a YNd step-up transformer has a
+  zero-sequence path only through the generator connected there: with the
+  generator in service Ik1'' was 3-14 % above Ik3'' on the test grid; with
+  it out of service Ik1'' = 0 (the row is kept, with 0).
 
 ## Single-line diagram
 
