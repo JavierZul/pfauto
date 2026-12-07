@@ -1,0 +1,224 @@
+"""Dynamic studies with the RMS simulation: transient stability after a
+fault and frequency response after the loss of a generator.
+
+- `transient_stability`: a three-phase fault on a bus or line, cleared after
+  each of the given times (by removing the fault or, with `trip`, by taking
+  the faulted line out of service). A case is stable if no synchronous
+  machine slips a pole (`s:outofstep` stays 0; `ComSim` itself returns 0
+  even after a pole slip). It reports the largest rotor-angle swing.
+- `critical_clearing_time`: bisection on the clearing time between a stable
+  and an unstable one (`critical_time`, pure and tested).
+- `frequency_response`: trips a generator and reads the frequency of every
+  energised bus: nadir, time of the nadir, RoCoF over a window after the
+  event and the final value, judged against `config.Dynamics`.
+
+With the default external grid (infinite inertia, `ElmXnet.tag` = 999999)
+the frequency hardly moves after a trip: `infinite_inertia_grids` lists those
+grids so that the command can warn.
+
+The pure parts (`stability_summary`, `frequency_metrics`, `critical_time`)
+work on the DataFrame of `calculations.rms.RmsSession.results()` (column "t"
+and "<object>|<variable>") and are tested without PowerFactory.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Callable
+
+import numpy as np
+import pandas as pd
+
+from pfauto.attributes import get
+from pfauto.config import Dynamics
+
+OK = "OK"
+UNSTABLE = "UNSTABLE"
+LOW_NADIR = "LOW_NADIR"
+HIGH_ROCOF = "HIGH_ROCOF"
+LOW_STEADY = "LOW_STEADY"
+INFINITE_TAG_S = 1e5          # ElmXnet.tag at or above: infinite inertia
+
+STABILITY_COLUMNS = ["clear_ms", "stable", "status", "first_out_of_step",
+                     "t_out_of_step_s", "max_swing_deg", "max_swing_machine"]
+
+
+# ---------------------------------------------------------------------------
+# Pure analysis of the signals
+# ---------------------------------------------------------------------------
+
+def _machines(df: pd.DataFrame, var: str) -> list[str]:
+    return [c.split("|")[0] for c in df.columns if c.endswith(f"|{var}")]
+
+
+def stability_summary(df: pd.DataFrame, t_event: float = 0.0) -> dict:
+    """Stable or not, first machine out of step and largest angle swing
+    (unwrapped `s:firel` minus its value just before `t_event`)."""
+    first, t_first = "", None
+    for m in _machines(df, "s:outofstep"):
+        hits = df.loc[df[f"{m}|s:outofstep"] >= 0.5, "t"]
+        if not hits.empty and (t_first is None or hits.iloc[0] < t_first):
+            first, t_first = m, float(hits.iloc[0])
+    swing, swing_machine = 0.0, ""
+    before = df["t"] < t_event
+    for m in _machines(df, "s:firel"):
+        angle = np.degrees(np.unwrap(np.radians(df[f"{m}|s:firel"].to_numpy(dtype=float))))
+        start = angle[before.to_numpy()][-1] if before.any() else angle[0]
+        dev = float(np.max(np.abs(angle - start)))
+        if dev > swing:
+            swing, swing_machine = dev, m
+    stable = t_first is None
+    return {"stable": stable, "status": OK if stable else UNSTABLE,
+            "first_out_of_step": first, "t_out_of_step_s": t_first,
+            "max_swing_deg": round(swing, 2), "max_swing_machine": swing_machine}
+
+
+def frequency_metrics(t, f, t_event: float = 0.0, window_s: float = 0.5) -> dict:
+    """Nadir, its time, RoCoF over [t_event, t_event + window] (Hz/s; the
+    time column is not evenly spaced, so values are interpolated) and the
+    final value."""
+    t = np.asarray(t, dtype=float)
+    f = np.asarray(f, dtype=float)
+    after = t >= t_event
+    i = int(np.argmin(np.where(after, f, np.inf)))
+    f0 = float(np.interp(t_event, t, f))
+    f1 = float(np.interp(t_event + window_s, t, f))
+    return {"f_nadir_hz": round(float(f[i]), 4), "t_nadir_s": round(float(t[i]), 3),
+            "rocof_hz_s": round((f1 - f0) / window_s, 4),
+            "f_final_hz": round(float(f[-1]), 4)}
+
+
+def frequency_status(m: dict, dyn: Dynamics) -> str:
+    """States of a frequency result against the limits, joined with ','."""
+    out = []
+    if dyn.f_nadir_min_hz is not None and m["f_nadir_hz"] < dyn.f_nadir_min_hz:
+        out.append(LOW_NADIR)
+    if dyn.rocof_max_hz_s is not None and abs(m["rocof_hz_s"]) > dyn.rocof_max_hz_s:
+        out.append(HIGH_ROCOF)
+    if dyn.f_steady_min_hz is not None and m["f_final_hz"] < dyn.f_steady_min_hz:
+        out.append(LOW_STEADY)
+    return ",".join(out) or OK
+
+
+def frequency_summary(df: pd.DataFrame, dyn: Dynamics, t_event: float = 0.0) -> pd.DataFrame:
+    """One row per bus (`m:fehz`) plus a first row "mean" (average of the
+    buses), from the lowest nadir up."""
+    buses = _machines(df, "m:fehz")
+    rows = []
+    if buses:
+        mean = df[[f"{b}|m:fehz" for b in buses]].mean(axis=1)
+        m = frequency_metrics(df["t"], mean, t_event, dyn.rocof_window_s)
+        rows.append({"bus": "mean", **m, "status": frequency_status(m, dyn)})
+    for b in buses:
+        m = frequency_metrics(df["t"], df[f"{b}|m:fehz"], t_event, dyn.rocof_window_s)
+        rows.append({"bus": b, **m, "status": frequency_status(m, dyn)})
+    table = pd.DataFrame(rows, columns=["bus", "f_nadir_hz", "t_nadir_s", "rocof_hz_s",
+                                        "f_final_hz", "status"])
+    if len(table) > 1:
+        table = pd.concat([table.iloc[:1],
+                           table.iloc[1:].sort_values("f_nadir_hz")], ignore_index=True)
+    return table
+
+
+@dataclass
+class Bisection:
+    cct_s: float | None        # largest stable clearing time found
+    status: str                # OK, ABOVE_MAX (stable at hi), UNSTABLE_AT_MIN
+    evaluations: int
+
+
+def critical_time(is_stable: Callable[[float], bool], lo: float, hi: float,
+                  tol: float = 0.01) -> Bisection:
+    """Critical clearing time in [lo, hi] to `tol` s (pure)."""
+    n = 1
+    if not is_stable(lo):
+        return Bisection(None, "UNSTABLE_AT_MIN", n)
+    n += 1
+    if is_stable(hi):
+        return Bisection(hi, "ABOVE_MAX", n)
+    while hi - lo > tol + 1e-12:
+        mid = (lo + hi) / 2
+        n += 1
+        if is_stable(mid):
+            lo = mid
+        else:
+            hi = mid
+    return Bisection(round(lo, 4), OK, n)
+
+
+# ---------------------------------------------------------------------------
+# PowerFactory side
+# ---------------------------------------------------------------------------
+
+def find_element(app, name: str, classes=("ElmTerm", "ElmLne")):
+    """Calculation-relevant object by name in `classes` (error if missing or repeated)."""
+    found = [o for c in classes for o in app.GetCalcRelevantObjects(f"*.{c}")
+             if o.loc_name == name]
+    if not found:
+        raise KeyError(f"'{name}' not found among {', '.join(classes)}")
+    if len(found) > 1:
+        raise KeyError(f"'{name}' is repeated among {', '.join(classes)}")
+    return found[0]
+
+
+def machines(app) -> list:
+    """In-service synchronous machines."""
+    return [g for g in app.GetCalcRelevantObjects("*.ElmSym") if not get(g, "outserv", 0)]
+
+
+def infinite_inertia_grids(app) -> list[str]:
+    """In-service external grids with infinite inertia (default `tag`)."""
+    return [x.loc_name for x in app.GetCalcRelevantObjects("*.ElmXnet")
+            if not get(x, "outserv", 0) and (get(x, "tag", 0) or 0) >= INFINITE_TAG_S]
+
+
+def _simulate_fault(app, target, clear_after, dyn: Dynamics, trip=None,
+                    location_pct=None) -> pd.DataFrame:
+    from pfauto.calculations.rms import rms_session
+    with rms_session(app) as rms:
+        rms.fault(target, at=0.0, clear_after=clear_after, location_pct=location_pct, trip=trip)
+        for g in machines(app):
+            rms.watch(g, "s:firel", "s:outofstep", "s:xspeed")
+        if target.GetClassName() == "ElmTerm":
+            rms.watch(target, "m:u")
+        rms.run(dyn.tstop_fault_s, dyn.dt_s)
+        return rms.results()
+
+
+def transient_stability(app, target, clear_times_s, dyn: Dynamics | None = None, trip=None,
+                        location_pct=None) -> tuple[pd.DataFrame, dict]:
+    """Summary per clearing time and the signals of each run ({clear_ms: df})."""
+    dyn = dyn or Dynamics()
+    rows, signals = [], {}
+    for clear in clear_times_s:
+        df = _simulate_fault(app, target, clear, dyn, trip, location_pct)
+        ms = round(clear * 1000, 1)
+        signals[ms] = df
+        rows.append({"clear_ms": ms, **stability_summary(df)})
+    return pd.DataFrame(rows, columns=STABILITY_COLUMNS), signals
+
+
+def critical_clearing_time(app, target, dyn: Dynamics | None = None, lo: float = 0.05,
+                           hi: float = 1.0, tol: float = 0.01, trip=None,
+                           location_pct=None) -> Bisection:
+    dyn = dyn or Dynamics()
+
+    def stable(clear):
+        df = _simulate_fault(app, target, clear, dyn, trip, location_pct)
+        return stability_summary(df)["stable"]
+    return critical_time(stable, lo, hi, tol)
+
+
+def frequency_response(app, generator, dyn: Dynamics | None = None) -> tuple[pd.DataFrame,
+                                                                              pd.DataFrame]:
+    """(summary per bus, signals) after tripping `generator` at t = 0."""
+    from pfauto.calculations.rms import rms_session
+    dyn = dyn or Dynamics()
+    with rms_session(app) as rms:
+        rms.outage(generator, at=0.0)
+        for t in app.GetCalcRelevantObjects("*.ElmTerm"):
+            if not get(t, "outserv", 0) and get(t, "iUsage", 0) == 0:
+                rms.watch(t, "m:fehz")
+        rms.run(dyn.tstop_frequency_s, dyn.dt_s)
+        df = rms.results()
+    return frequency_summary(df, dyn), df
