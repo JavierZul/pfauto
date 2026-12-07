@@ -282,3 +282,24 @@ def short_circuit(cfg: dict) -> ShortCircuit:
         values["breaking_capacity_ka"] = {float(k): float(v)
                                           for k, v in values["breaking_capacity_ka"].items()}
     return ShortCircuit(**values)
+
+
+@dataclass(frozen=True)
+class HostingCapacity:
+    """Search settings of `pfauto hosting-capacity` (section [hosting_capacity]).
+
+    `max_mw`: largest injection tried at a bus; `step_mw`: resolution of the
+    result; `kv_levels`: nominal kV of the buses evaluated when no bus is
+    named (None = every busbar in service).
+    """
+    max_mw: float = 500.0
+    step_mw: float = 5.0
+    kv_levels: list | None = None
+
+
+def hosting_capacity(cfg: dict) -> HostingCapacity:
+    """Configuration of [hosting_capacity]; missing values take the default."""
+    values = dict(cfg.get("hosting_capacity", {}))
+    if values.get("kv_levels") is not None:
+        values["kv_levels"] = [float(v) for v in values["kv_levels"]]
+    return HostingCapacity(**values)

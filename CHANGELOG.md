@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Hosting capacity**: `pfauto hosting-capacity` (`analysis.hosting_capacity`)
+  connects a temporary static generator (cos φ = 1) at each bus and raises
+  its P until a violation appears that the starting case did not have
+  (voltage, loading, interconnection or no convergence), with a coarse scan
+  and a bisection to `step_mw`. `--n1` repeats the search requiring a
+  secure N-1. Buses by name (`--bus`), by level (`--kv`) or every busbar in
+  service; settings in the new `[hosting_capacity]` section (`max_mw`,
+  `step_mw`, `kv_levels`). The probe is deleted afterwards, also from the
+  recycle bin, and the scenario is not saved. Results per bus: `hc_mw`,
+  `status` (`OK`, `ABOVE_MAX`, `NONE_FITS`, `SKIPPED`), `limited_by` and the
+  N-1 equivalents.
 - `pfauto export-grid` (`export.grid_json.export_grid`): new keys, after the
   existing ones, `transformers_3w` (ElmTr3: buses, parallel units, type, MVA
   and kV per winding), `series_reactors` (ElmSind: buses, kV, rated kA, R, X)
