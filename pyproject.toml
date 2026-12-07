@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pfauto"
-version = "0.4.0"
+version = "0.5.0"
 description = "Automation of DIgSILENT PowerFactory 2026 SP3 through its Python API, mainly in engine mode"
 readme = "README.md"
 license = "MIT"
