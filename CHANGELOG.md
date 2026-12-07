@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `pfauto export-grid` (`export.grid_json.export_grid`): new keys, after the
+  existing ones, `transformers_3w` (ElmTr3: buses, parallel units, type, MVA
+  and kV per winding), `series_reactors` (ElmSind: buses, kV, rated kA, R, X)
+  and `series_capacitors` (ElmScap: buses, kV, rated kA, X, bypassed); the
+  `shunts` entries also have `type` ("capacitor", "reactor", "R-L-C" or
+  the raw `shtype`), `kV`, `Mvar_per_step`, `steps_max` and `steps_active`.
+  The existing keys and fields do not change.
+
 ### Documentation
 
 - `docs/verified_attributes.md`: verified in PowerFactory 2026 SP3 the

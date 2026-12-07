@@ -65,7 +65,7 @@ After touching `connection.py`, `project.py`, `calculations/` or `models/`, run 
 
 - The single-line diagram cannot be created by script; engine mode has no graphics board (export PDFs from the GUI).
 - `Delete()` moves projects to the PF recycle bin; `project.purge_from_recycle_bin` removes them for good (the validation does it with its own project).
-- `export_grid()` only includes objects relevant for the active study case and skips `ElmTr3` and series elements.
+- `export_grid()` only includes objects relevant for the active study case. `export-pandapower` and `export-tables` skip `ElmTr3`, `ElmShnt` and series elements (`ElmSind`, `ElmScap`).
 
 ## Rules
 

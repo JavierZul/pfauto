@@ -172,7 +172,8 @@ tests/
 
 - Single-line diagrams cannot be created by script, only rearranged; diagrams
   cannot be exported to PDF in engine mode.
-- `export_grid()` skips `ElmTr3` and series elements.
+- `export-pandapower` and `export-tables` skip three-winding transformers,
+  shunts and series elements (`export-grid` includes them).
 
 ## Disclaimer
 
