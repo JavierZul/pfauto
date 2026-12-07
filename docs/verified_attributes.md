@@ -368,6 +368,82 @@ and each one was confirmed on the live object with `HasAttribute`,
 
 `ElmSvs` results `m:u` and `m:u1` do not exist (read the bus).
 
+### RMS simulation (`ComInc` / `ComSim`), verified 2026-12-07
+
+Checked on a script-built case (slack `ElmXnet`, three 132 kV buses, one
+`ElmSym` with a default `TypSym` and no controllers, a load) and on the test
+grid (49 buses, 9 `ElmSym` in service, no `ElmComp`/`ElmDsl`, one
+`ElmXnet` with the default inertia).
+
+| Class | Attribute | Notes |
+|---|---|---|
+| `ComInc` | `iopt_sim` | `"rms"` (default); EMT is another value, not tried |
+| `ComInc` | `iopt_net` | `"sym"` = balanced network (default) |
+| `ComInc` | `dtgrd` [s], `tstart` [s] | Integration step (default 0.01) and start time (default −0.1) |
+| `ComInc` | `dtout` [s], `mult_out` | Output step = `mult_out` · `dtgrd` (default 2). PF rewrites `dtout` when the simulation runs |
+| `ComInc` | `p_resvar` | Result object (`ElmRes`); **`None` in a new study case** |
+| `ComInc` | `p_event` | Events folder (`IntEvt`); `None` = the study case's `IntEvt` "Simulation Events/Fault". Another `IntEvt` created in the study case and set here is used instead |
+| `ComInc` | `iopt_outofstep`, `outofstepdet` [deg] | Out-of-step detection on (1, default) and detection angle (360) |
+| `ComInc` | `iopt_dfrotx` | 1 = compute `c:dfrotx` (maximum rotor angle deviation); 0 (default) leaves it at 0 |
+| `ComInc` | `p_simscn` | Set by `Execute()`, see `IntScn` below |
+| `ComSim` | `tstop` [s] | Absolute stop time (default 0); `dtstop` = relative |
+| `IntEvt` | — | `app.GetFromStudyCase("IntEvt")` returns the existing "Simulation Events/Fault"; events are its children (`CreateObject`) |
+| `EvtShc` | `p_target`, `time` [s], `i_shc` | Fault on a bus (`ElmTerm`) or a line (`ElmLne`, with `shcLocation` [%] from bus 1, default 50). `i_shc` 0 = three-phase, **4 = clear the fault** (verified with the output window). Other `i_shc` values are accepted and read back unchanged: not verified |
+| `EvtShc` | `R_f`, `X_f` [Ω] | Fault impedance (default 0) |
+| `EvtSwitch` | `p_target`, `time`, `i_switch` | `i_switch` 0 = open. On an element (`ElmLne`, `ElmSym`) it opens the breakers (`StaSwitch`) of all its cubicles. Without a `StaSwitch` in the cubicle the event does nothing (see notes) |
+| `EvtOutage` | `p_target`, `time`, `i_what` | `i_what` 0 = take out of service ("Element set to out of service"); works without breakers |
+| `EvtGen`, `EvtParam` | `p_target`, `time`, `dP`/`dQ` [MW/Mvar]; `variable`/`value` | Exist; not run |
+| `ElmRes` | `AddVariable(obj, "var")` | Returns 0, also for a variable that will not exist |
+| `ElmRes` | `Load()`, `GetNumberOfRows()`, `GetNumberOfColumns()`, `FindColumn(obj, "var")`, `GetValue(row, col)`, `Release()` | Work in engine mode. `GetValue` returns `[0, value]`; `col` = −1 is time [s]. `FindColumn` = −1 for a variable that does not exist |
+| `IntScn` | — | **`ComInc.Execute()` creates `IntScn` "Simulation Scan" in the study case** and sets `p_simscn` to it |
+| `TypSym` | `tag` [s], `iner_inp`, `model_inp` | Acceleration time constant Tag = 2H, rated to Pgn (default 10 s, i.e. H = 5 s); `model_inp` "det" (default) |
+| `TypSym` | `xd`, `xq`, `xds`, `xqs`, `xdss`, `xqss`, `xl`, `rstr` [pu]; `tds0`, `tqs0`, `tdss0`, `tqss0` [s] | Defaults 2.0 / 2.0 / 0.3 / 0.3 / 0.2 / 0.2 / 0.172 / 0; 6.67 / 6.67 / 0.075 / 0.075 |
+| `ElmSym` | `iv_mode` | 1 = voltage control in the load flow (PV, `usetp`); 0 (default) = constant Q. Without an AVR model the excitation stays constant in RMS (`s:ve`) |
+| `ElmXnet` | `tag` [s] | Acceleration time constant: **default 999999 = infinite inertia** (the frequency does not move) |
+| `ElmXnet` | `K` [MW/Hz], `Kpf` [MW/Hz] | "Secondary" and "Primary frequency bias". In RMS, `K` = 500 gave a droop response; `Kpf` = 500 alone changed nothing |
+
+**Signals** (after `ComSim`, read from the `ElmRes`):
+
+| Object | Variable | Notes |
+|---|---|---|
+| `ElmSym` | `s:firel` (= `c:firel`) [deg] | Rotor angle relative to the reference machine (the slack `ElmXnet`); wraps to (−180, 180] |
+| `ElmSym` | `s:firot` [deg] | Rotor angle (about 3° below `s:firel` in the cases tried) |
+| `ElmSym` | `s:xspeed` (= `s:speed`) [pu] | Speed |
+| `ElmSym` | `s:outofstep` (= `c:outofstep`) | 0, then 1 from the pole slip onwards (stays 1) |
+| `ElmSym` | `s:pt`, `s:xme`, `s:xmt`, `s:pgt` [pu] | Turbine power (constant without a governor) and electrical torque |
+| `ElmSym` | `s:ve`, `s:ut` [pu]; `m:P:bus1`, `m:Q:bus1` | Excitation and terminal voltage; power |
+| `ElmSym` | `c:dfrotx` [deg] | Only with `ComInc.iopt_dfrotx` = 1 |
+| `ElmTerm` | `m:u`, `m:u1` [pu], `m:phiu` [deg], `m:fehz` [Hz], `m:fe` [pu] | Bus voltage and electrical frequency |
+| `ElmXnet` | `m:P:bus1`, `s:xspeed`, `s:speed` | `s:xspeed` stays 1 with the default `tag` |
+
+Not available (`FindColumn` −1): `m:dfehzdt` on a bus (compute RoCoF from
+`m:fehz`) and `m:fehz` on an `ElmXnet`.
+
+**Runs.** One machine (500 MVA, 350 MW, H = 5 s) behind 20 km of line, two
+parallel 40 km lines to the slack:
+
+- Three-phase bus fault next to the machine, cleared (`i_shc` 4) after
+  100 ms: `s:firel` from 67.2° to a maximum of 90.3° at 0.34 s, then damped
+  swings; `s:outofstep` 0. After 500 ms: the angle passes 180° at 0.43 s,
+  pole slip in the output window at 0.742 s, `s:outofstep` 1, speed 1.30 pu
+  at 5 s (no governor). Critical clearing time by bisection: 0.264 s
+  stable, 0.266 s unstable.
+- Fault in the middle of one parallel line, cleared after 100 ms by opening
+  the line (`EvtSwitch` on the `ElmLne`, or `EvtOutage`: identical results):
+  stable, new angle about 79°.
+- Second machine (150 MW) tripped with `EvtOutage`. With the default
+  `ElmXnet` `tag` the frequency stays within ±0.025 Hz. With `tag` = 10 s and
+  `K` = 500 MW/Hz: lowest point 49.739 Hz at 2.46 s, 49.750 Hz at 20 s, mean
+  RoCoF −0.355 Hz/s over the first 0.5 s. With `tag` = 10 s and `K` = 0 the
+  frequency falls at −0.575 Hz/s without stopping.
+
+On the test grid: three-phase fault at the HV bus of the largest machine in
+service, cleared after 100 ms: stable (its angle 46.2° → 72.2° maximum);
+after 500 ms that machine slips a pole at 0.672 s and the others stay in
+step. Tripping that machine (400 MW, `EvtOutage`) moves the frequency only
+to 49.96 Hz, because the external grid has infinite inertia. ComInc took
+0.01-0.08 s and ComSim **0.01-0.02 s per simulated second**.
+
 ### Pending verification
 
 Nothing pending.
