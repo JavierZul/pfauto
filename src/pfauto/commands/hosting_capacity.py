@@ -78,6 +78,10 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  Note: the starting case already has {len(res.base_violations)} "
                   f"violations (they do not limit the capacity): "
                   f"{'; '.join(res.base_violations[:5])}")
+        if args.n1 and res.base_n1_violations:
+            print(f"  Note: the starting case already has {res.base_n1_violations} N-1 "
+                  "violations (they do not limit the capacity; a low N-1 result means "
+                  "that the injection adds new ones)")
         table = res.table.assign(scenario=name)
         table.to_csv(output / f"hc_{cli.safe_name(name)}.csv", index=False)
         summaries.append(table)
