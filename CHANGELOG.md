@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Documentation
+
+- `docs/verified_attributes.md`: verified in PowerFactory 2026 SP3 the
+  attributes that were pending (`ElmSvs.qsetp` and the `i_ctrl` modes,
+  `plini` on PC loads recomputing `qlini` also inside an operation scenario,
+  `ElmShnt` names and results) and the names of `ElmTr3`/`TypTr3`, `ElmSind`
+  and `ElmScap` (connections, ratings, results), for a later export of those
+  elements. Nothing is pending verification.
+
 ## [0.3.1] - 2026-12-07
 
 ### Changed

@@ -235,17 +235,55 @@ report, `iopt_asc = 1`, and from the results):
 `calculations.short_circuit.IEC_MAX_OPTIONS` = `iopt_mde` 1, `iopt_shc`
 "3psc", `iopt_cur` 0, `iopt_allbus` 1.
 
+### SVS, shunts, three-winding transformers and series elements (verified 2026-12-07)
+
+Checked on a scratch project (132 kV slack and line, PC load, SVS, two
+shunts, ElmTr3 132/33/11 kV, series reactor and series capacitor; LF with
+`iopt_lim = 1`, converged), removed for good afterwards. `GetAttributes()`
+and `GetAvailableAttributesAsJson` do not exist or fail on elements
+(`DataObject`); the candidate names came from the attribute table of the
+data scheme shipped with PowerFactory (`datascheme.db`, SQLite, tables
+`Class` and `Attribute`; it lists stored attributes, not `c:`/`m:` results)
+and each one was confirmed on the live object with `HasAttribute`,
+`GetAttributeDescription`, `GetAttributeUnit` and a value. "Scen." = 1 if
+`IsScenarioAttribute` = 1.
+
+| Class | Attribute | Scen. | Notes |
+|---|---|---|---|
+| `ElmSvs` | `qsetp` | 1 | "Q Setpoint" [Mvar]. Read and write; the LF does not change it. Used only with `i_ctrl = 2`: then `m:Q:bus1` = `qsetp` (same sign: −5 = injects 5 Mvar) |
+| `ElmSvs` | `i_ctrl` | 1 | Control mode: **0 = fixed** (Q from the actual values `nncap` × `qmin` + `tcrqact`, scaled with u²), **1 = voltage control** (`usetp`), **2 = reactive power control** (`qsetp`); 3 and above are refused by `SetAttribute` |
+| `ElmSvs` | `nncap`, `tcrqact` | 1 | Actual number of capacitors and actual TCR Q (used with `i_ctrl = 0`) |
+| `ElmSvs` | `tcrmax` | 0 | "TCR: Max. limit" [Mvar]. With 0 the LF warns "TCR: Maximum reactive power limit exceeded (... > Qmax = 0)" and `c:Qmin` stays 0 even with `qmax` > 0 |
+| `ElmLod` | `plini` (`mode_inp = "PC"`) | 1 | `SetAttribute("plini", p)` recomputes `qlini` **immediately** (= p · tan(acos `coslini`)); the LF gives the same Q. Inside an active operation scenario it is the same, and after `Save()` the scenario keeps its value while the base data keep theirs (checked by deactivating and re-activating the scenario) |
+| `ElmShnt` | `bus1`, `outserv` | 0 / 1 | What `export.grid_json` reads: correct names (the exported JSON had the bus and the state of both shunts) |
+| `ElmShnt` | `shtype` | 0 | Shunt type: **1 = R-L (reactor, uses `qrean`)**, **2 = C (capacitor, uses `qcapn`)**, 0 = R-L-C (uses `qtotn`); 3 and 4 accepted, not identified; 5 refused. **Set `shtype` before the ratings**: changing it recomputes them (a `qcapn` written before `shtype = 2` was reset to 0) |
+| `ElmShnt` | `ushnm` | 0 | Rated voltage [kV]. Default 6 kV: on a 132 kV bus the LF stops with "Nominal voltage differs by −95.45 % from bus voltage" |
+| `ElmShnt` | `qcapn`, `qrean`, `qtotn` | 0 | Rated Q **per step** [Mvar]: C, L, L-C. Also `bcap` (µS), `ccap` (µF), `xrea` (Ω), `rlrea` (mH), derived |
+| `ElmShnt` | `ncapx`, `ncapa` | 0 / 1 | Max. steps (grid data) and actual steps (scenario). Q = steps × Q per step: `ncapa` 1 → −10 Mvar, 2 → −20 Mvar with `qcapn = 10` |
+| `ElmShnt` | `m:Q:bus1`, `m:P:bus1`, `m:I:bus1` | — | LF results. **`m:Q:bus1` < 0 = capacitor** (injects), > 0 = reactor. There is no `c:loading` |
+| `ElmShnt` | `mode_inp`, `iswitch`, `imldc`, `usetp_mx`/`usetp_mn` | 0 / 1 / 1 / 1 | Input mode (`DEF`), switchable, control mode (`V`), voltage band of the controller |
+| `ElmTr3` | `typ_id`, `bushv`, `busmv`, `buslv` | 0 | Type and the three cubicles (HV, MV, LV) |
+| `ElmTr3` | `nt3nm` | 0 | Parallel transformers |
+| `ElmTr3` | `n3tap_h`, `n3tap_m`, `n3tap_l` | 1 | Tap position per winding (input) |
+| `ElmTr3` | `outserv`, `ntrcn`, `ictrlside`, `t3ldc`, `usetp`, `usp_up`, `usp_low` | 1 | Out of service and automatic tap control (side with the tap, controlled node, setpoint, band) |
+| `ElmTr3` | `maxload` | 0 | Max. loading [%] |
+| `ElmTr3` | `m:P:bushv`, `m:Q:bushv`, `m:P:busmv`, `m:Q:busmv`, `m:P:buslv`, `m:Q:buslv`, `m:I:bushv`/`busmv`/`buslv` | — | LF results; same sign convention as `ElmTr2` (positive out of the bus into the transformer) |
+| `ElmTr3` | `c:loading`, `c:loading_h`, `c:loading_m`, `c:loading_l` | — | `c:loading` = the largest of the three windings (17.1 % = `c:loading_m`) |
+| `ElmTr3` | `c:n3tap_h`, `c:Ploss`, `c:Qloss` | — | Tap computed by the LF (HV) and losses [MW, Mvar] (`c:Ploss` = sum of the three `m:P`). `c:nt3tap_h` and `c:nntap_h` do not exist |
+| `TypTr3` | `strn3_h`, `strn3_m`, `strn3_l`, `utrn3_h`, `utrn3_m`, `utrn3_l` | 0 | Rated MVA and kV per winding |
+| `TypTr3` | `uktr3_h`, `uktr3_m`, `uktr3_l`, `pcut3_h`, `pcut3_m`, `pcut3_l` | 0 | uk [%] and copper losses [kW] per pair: **`_h` = HV-MV, `_m` = MV-LV, `_l` = LV-HV** |
+| `TypTr3` | `tr3cn_h`/`_m`/`_l`, `nt3ag_m`, `nt3ag_l`, `n3tmn_h`, `n3tmx_h`, `du3tp_h` | 0 | Vector groups, phase shifts, tap range and voltage per tap (also `_m`, `_l`) |
+| `ElmSind` | `bus1`, `bus2`, `outserv` | 0 / 0 / 1 | Series reactor: terminals i and j |
+| `ElmSind` | `ucn` [kV], `Curn` [kA], `xrea` [Ω], `rrea` [Ω] | 0 | Ratings and impedance. `Sn` (= √3·ucn·Curn), `lrea` (mH) and `uk` (%) are derived from them |
+| `ElmScap` | `bus1`, `bus2`, `outserv`, `ibypassed` | 0 / 0 / 1 / 1 | Series capacitor; `ibypassed` = bypassed (scenario) |
+| `ElmScap` | `ucn` [kV], `Curn` [kA], `xcap` [Ω] | 0 | Ratings and reactance. `bcap` (S, = 1/`xcap`), `ccap` (F) and `Sn` are derived |
+| `ElmSind`, `ElmScap` | `m:P:bus1`, `m:Q:bus1`, `m:P:bus2`, `m:Q:bus2`, `m:I:bus1`, `m:I:bus2`, `c:loading`, `c:Ploss`, `c:Qloss` | — | LF results. `c:loading` = I/`Curn` (8.91 % = 0.04455/0.5 kA). `c:Qloss` < 0 on the capacitor |
+
+`ElmSvs` results `m:u` and `m:u1` do not exist (read the bus).
+
 ### Pending verification
 
-- `ElmSvs.qsetp` (setpoint snapshot, read with `get()`).
-- Writing `plini` on a load with `mode_inp = "PC"`: check that PF recomputes
-  `qlini` (quasi-dynamic).
-- `ElmShnt` attributes used by `pfauto.export.grid_json` (the test grid has
-  none). They are read with `get()`, which silently returns `None` if the name
-  does not exist, so check the JSON exported from a grid that has them. The
-  rest (`bushv`, `buslv`, `ntnum`, `strn`, `utrn_h`, `utrn_l`, `sgn`, `ngnum`,
-  `pgini`, `qgini`, `ElmSvs`) was verified on 2026-11-10 with the pandapower
-  export, which reproduces the PF load flow.
+Nothing pending.
 
 ## Single-line diagram (IntGrfnet / IntGrf / IntGrfcon), verified 2026-11-11
 
