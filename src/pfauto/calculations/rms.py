@@ -17,7 +17,8 @@ PowerFactory 2026 SP3 behaviour that this module handles (verified
   `app.ResetCalculation()` first. Events left behind would run again in the
   next simulation.
 - `ComInc.Execute()` creates an `IntScn` "Simulation Scan" in the study case
-  and rewrites `p_simscn` and `dtout`: they are put back at the end.
+  and rewrites `p_simscn` and `dtout`, and `ComSim.Execute()` rewrites
+  `dtstop` (relative stop time): they are put back at the end.
 - `ComSim.Execute()` returns 0 even after a pole slip or a failed event:
   stability is judged from the signals (`s:outofstep`), not the code.
 - `EvtSwitch` needs a breaker (`StaSwitch`) in the cubicle and does nothing
@@ -42,7 +43,7 @@ THREE_PHASE = 0      # EvtShc.i_shc: three-phase fault
 OUT_OF_SERVICE = 0   # EvtOutage.i_what
 INC_OPTIONS = ("iopt_sim", "iopt_net", "dtgrd", "tstart", "p_event", "p_resvar",
                "p_simscn", "dtout")
-SIM_OPTIONS = ("tstop",)
+SIM_OPTIONS = ("tstop", "dtstop")   # PF rewrites dtstop (= tstop - tstart) when it runs
 
 
 class RmsSession:

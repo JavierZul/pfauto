@@ -133,8 +133,10 @@ Verified 2026-12-07 (PF 2026 SP3); attribute names in
 - `ComInc.Execute()` runs a load flow itself when the current one is not
   valid (no load flow is needed beforehand), **creates `IntScn` "Simulation
   Scan" in the study case** and sets `ComInc.p_simscn` to it, and PF
-  rewrites `ComInc.dtout` (= `mult_out` · `dtgrd`). To leave the study
-  case as it was: delete the `IntScn`, then set `p_simscn` and `dtout` back.
+  rewrites `ComInc.dtout` (= `mult_out` · `dtgrd`); `ComSim.Execute()`
+  rewrites `ComSim.dtstop` (= `tstop` − `tstart`). To leave the study case
+  as it was: delete the `IntScn`, then set `p_simscn`, `dtout` and `dtstop`
+  back (by script `tstop` and `dtstop` can be set independently).
 - A new study case has no result object (`ComInc.p_resvar` = `None`).
   `app.GetFromStudyCase("ElmRes")` creates one named "Results". To keep
   away from the user's objects, create your own `IntEvt` and `ElmRes` in the
