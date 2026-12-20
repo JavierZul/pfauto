@@ -27,8 +27,22 @@ QV curve (`qv_curve`)
     at that bus. The reactive margin is minus that minimum: the Mvar of
     reactive load the bus can still take. A negative margin (the minimum is
     above zero) means the bus is short of reactive power already.
-    Do not use it at a bus where another element controls the voltage (a
-    generator or SVS in `constv`): two controllers of the same voltage fight.
+    Two controllers of the same voltage fight and the load flow does not
+    converge, so a bus whose voltage an SVS (`i_ctrl = 1`) controls is only
+    evaluated with `freeze_controllers=True`, which sets the SVS to constant
+    Q at its present output (`i_ctrl = 2`, `qsetp`) during the sweep; a bus
+    with a generator in `constv` is skipped (`CONTROLLED_BUS`). Automatic tap
+    changers (`ElmTr2.ntrcn = 1`) are locked at the tap of the starting load
+    flow (`freeze_taps=True`, the default): otherwise they fight the probe
+    as well and the curve jumps around the tap setpoint (seen on the test
+    grid).
+
+The load flow is solved by Newton-Raphson from the previous point, so near
+the nose the set of factors that converge is not always contiguous (tap
+changers, reactive limits): a factor can fail and a slightly larger one
+converge. A failed point is therefore tried a second time from the last
+good point, and the nose is the last converged factor found by the
+bisection; treat it as accurate to a few times `tolerance`.
 
 The pure parts (`trace_pv`, `pv_summary`, `qv_summary`, `sweep_values`) are
 tested without PowerFactory. The PowerFactory parts write to the model only
@@ -68,6 +82,7 @@ STABLE = "STABLE"                    # minimum found below zero: positive margin
 NO_MARGIN = "NO_MARGIN"              # minimum above zero: negative margin
 BOTTOM_NOT_REACHED = "BOTTOM_NOT_REACHED"   # Q still falling at the lowest V reached
 NOT_CONVERGED = "NOT_CONVERGED"      # no point converged
+CONTROLLED_BUS = "CONTROLLED_BUS"    # a generator (or SVS, unless frozen) controls the bus
 
 DISPATCH = ("slack", "proportional")
 
@@ -124,6 +139,24 @@ def trace_pv(solve: Callable[[float], object | None], step: float = 0.05,
             low = mid
     points.sort(key=lambda p: p[0])
     return PvTrace(points, low, NOSE, n)
+
+
+def refine_boundary(solve: Callable[[float], object | None], low: float, high: float,
+                    tolerance: float, bad: Callable[[object], bool]) -> list:
+    """Bisection between `low` (good) and `high` (bad) to `tolerance`: a
+    point is bad if it does not converge (`solve` gives None) or `bad(result)`.
+    Returns the (lambda, result) of the converged points tried."""
+    points = []
+    while high - low > tolerance + 1e-9:
+        mid = (low + high) / 2
+        res = solve(mid)
+        if res is not None:
+            points.append((mid, res))
+        if res is None or bad(res):
+            high = mid
+        else:
+            low = mid
+    return points
 
 
 @dataclass
@@ -348,10 +381,21 @@ def pv_curve(app, lim: Limits | None = None, load_patterns: list[str] | None = N
                     analyze_load_flow(app, lim)
                 except RuntimeError:
                     pass
-            scaler.set(lam)
-            try:
-                res = analyze_load_flow(app, lim)
-            except RuntimeError:
+            res = None
+            for attempt in range(2):
+                if attempt:             # second try, from the last good point
+                    scaler.set(state["last_ok"])
+                    try:
+                        analyze_load_flow(app, lim)
+                    except RuntimeError:
+                        pass
+                scaler.set(lam)
+                try:
+                    res = analyze_load_flow(app, lim)
+                    break
+                except RuntimeError:
+                    res = None
+            if res is None:
                 state["failed"] = True
                 if progress:
                     progress(f"  lambda {lam:.4f}: no convergence")
@@ -370,6 +414,15 @@ def pv_curve(app, lim: Limits | None = None, load_patterns: list[str] | None = N
             return row
 
         trace = trace_pv(solve, step, max_factor, tolerance)
+        points = list(trace.points)
+        # Locate the first new violation to `tolerance` as well
+        clean = [lam for lam, r in points if not r["new_violations"]]
+        dirty = [lam for lam, r in points if r["new_violations"]]
+        if clean and dirty:
+            low = max((c for c in clean if c < min(dirty)), default=None)
+            if low is not None:
+                points += refine_boundary(solve, low, min(dirty), tolerance,
+                                          lambda r: bool(r["new_violations"]))
     # Leave the starting load flow in memory
     try:
         analyze_load_flow(app, lim)
@@ -377,7 +430,8 @@ def pv_curve(app, lim: Limits | None = None, load_patterns: list[str] | None = N
         pass
 
     columns = ["lambda", "load_MW", "slack_MW", "new_violations"] + names
-    table = pd.DataFrame([r for _, r in trace.points], columns=columns)
+    table = (pd.DataFrame([r for _, r in points], columns=columns)
+             .drop_duplicates("lambda").sort_values("lambda").reset_index(drop=True))
     summary = pv_summary(table, trace.status, names)
     return PvResult(table, summary, names, base_text, len(loads), len(gens))
 
@@ -389,24 +443,72 @@ def find_bus(app, name: str):
     raise KeyError(f"Bus not found: {name}")
 
 
+def _bus_of(obj):
+    cub = get(obj, "bus1")
+    return get(cub, "cterm") if cub is not None else None
+
+
+def voltage_controllers(app, bus) -> dict[str, list]:
+    """Elements in service connected to `bus` that control its voltage:
+    {"svs": [ElmSvs with i_ctrl = 1], "generators": [ElmSym/ElmGenstat in constv]}."""
+    out = {"svs": [], "generators": []}
+    name = bus.loc_name
+    for svs in app.GetCalcRelevantObjects("*.ElmSvs"):
+        b = _bus_of(svs)
+        if _in_service(svs) and b is not None and b.loc_name == name \
+                and get(svs, "i_ctrl") == 1:
+            out["svs"].append(svs)
+    for cls in ("ElmSym", "ElmGenstat"):
+        for g in app.GetCalcRelevantObjects(f"*.{cls}"):
+            b = _bus_of(g)
+            if _in_service(g) and b is not None and b.loc_name == name \
+                    and get(g, "av_mode") == "constv":
+                out["generators"].append(g)
+    return out
+
+
+def freeze(app, changes, controllers: dict | None = None, taps: bool = True) -> list[str]:
+    """Lock automatic taps at the tap of the load flow in memory and set the
+    SVS of `controllers` to constant Q at their present output. Returns notes."""
+    # Read every result before writing anything: a write can reset them.
+    notes, writes = [], []
+    for svs in (controllers or {}).get("svs", []):
+        q = float(get(svs, ATTR_Q, 0) or 0)
+        writes += [(svs, "qsetp", q), (svs, "i_ctrl", 2)]
+        notes.append(f"{svs.loc_name} held at Q = {q:.1f} Mvar")
+    if taps:
+        n = 0
+        for tr in app.GetCalcRelevantObjects("*.ElmTr2"):
+            if _in_service(tr) and get(tr, "ntrcn") == 1:
+                tap = get(tr, "c:nntap")
+                if tap is not None:
+                    writes.append((tr, "nntap", int(round(tap))))
+                writes.append((tr, "ntrcn", 0))
+                n += 1
+        if n:
+            notes.append(f"{n} automatic tap changers locked")
+    for obj, attr, value in writes:
+        changes.set("qv-curve", obj, attr, value)
+    if taps:
+        tr3 = [t.loc_name for t in app.GetCalcRelevantObjects("*.ElmTr3")
+               if _in_service(t) and get(t, "ntrcn") == 1]
+        if tr3:
+            notes.append("three-winding transformers with automatic taps left free: "
+                         + ", ".join(tr3))
+    return notes
+
+
 @dataclass
 class QvResult:
     bus: str
     curve: pd.DataFrame          # v_pu, u_pu, q_mvar, converged (sorted by v_pu)
     summary: QvSummary
+    notes: list[str] = field(default_factory=list)
 
 
-def qv_curve(app, bus, v_min: float = 0.6, v_max: float = 1.2, v_step: float = 0.01,
-             lim: Limits | None = None, max_failures: int = 2,
-             progress: Callable[[str], None] | None = print) -> QvResult:
-    """QV curve at `bus` (an ElmTerm) of the active study case and scenario."""
+def _qv_sweep(app, bus, v0, v_min, v_max, v_step, lim, max_failures) -> list[dict]:
+    """Points of the QV curve with the probe at `bus` (deleted at the end)."""
     from pfauto.analysis.hosting_capacity import probe_generator
-    lim = lim or Limits()
-    try:
-        analyze_load_flow(app, lim)
-    except RuntimeError as exc:
-        raise RuntimeError("The starting load flow does not converge") from exc
-    v0 = float(get(bus, ATTR_U))
     rows = []
     with probe_generator(app, bus, s_mva=PROBE_MVA, name=QV_PROBE_NAME) as gen:
         gen.SetAttribute("q_min", -1.0)       # pu of sgn = PROBE_MVA
@@ -440,15 +542,53 @@ def qv_curve(app, bus, v_min: float = 0.6, v_max: float = 1.2, v_step: float = 0
                     continue
                 failures, last_ok = 0, v
                 rows.append({"v_pu": v, "u_pu": res[1], "q_mvar": res[0], "converged": True})
+    return rows
+
+
+def qv_curve(app, bus, v_min: float = 0.6, v_max: float = 1.2, v_step: float = 0.01,
+             lim: Limits | None = None, max_failures: int = 2, freeze_taps: bool = True,
+             freeze_controllers: bool = False,
+             progress: Callable[[str], None] | None = print) -> QvResult:
+    """QV curve at `bus` (an ElmTerm) of the active study case and scenario."""
+    from pfauto.models.temporary import temporary_changes
+    lim = lim or Limits()
+    try:
+        analyze_load_flow(app, lim)
+    except RuntimeError as exc:
+        raise RuntimeError("The starting load flow does not converge") from exc
+    v0 = float(get(bus, ATTR_U))
+    columns = ["v_pu", "u_pu", "q_mvar", "converged"]
+    controllers = voltage_controllers(app, bus)
+    blocking = [g.loc_name for g in controllers["generators"]]
+    svs_only = not blocking and bool(controllers["svs"])
+    if not freeze_controllers:
+        blocking += [s.loc_name for s in controllers["svs"]]
+        controllers = {"svs": []}
+    if blocking:
+        nan = math.nan
+        note = f"voltage controlled by {', '.join(blocking)}"
+        if svs_only:
+            note += " (an SVS can be held at constant Q: freeze_controllers)"
+        if progress:
+            progress(f"  {bus.loc_name}: skipped, {note}")
+        return QvResult(bus.loc_name, pd.DataFrame(columns=columns),
+                        QvSummary(CONTROLLED_BUS, nan, nan, v0, nan), [note])
+    rows = []
+    # Freeze before creating the probe: it reads the results of the starting LF.
+    with temporary_changes() as changes:
+        notes = freeze(app, changes, controllers, freeze_taps)
+        rows = _qv_sweep(app, bus, v0, v_min, v_max, v_step, lim, max_failures)
     try:
         analyze_load_flow(app, lim)
     except RuntimeError:
         pass
-    curve = (pd.DataFrame(rows, columns=["v_pu", "u_pu", "q_mvar", "converged"])
+    curve = (pd.DataFrame(rows, columns=columns)
              .drop_duplicates("v_pu").sort_values("v_pu").reset_index(drop=True))
     summary = qv_summary(curve, v0)
     if progress:
+        for note in notes:
+            progress(f"  {bus.loc_name}: {note}")
         progress(f"  {bus.loc_name}: U0 {v0:.3f} pu, {int(curve['converged'].sum())} points, "
                  f"margin {summary.q_margin_mvar:.1f} Mvar at {summary.v_at_min_pu:.3f} pu "
                  f"({summary.status})")
-    return QvResult(bus.loc_name, curve, summary)
+    return QvResult(bus.loc_name, curve, summary, notes)

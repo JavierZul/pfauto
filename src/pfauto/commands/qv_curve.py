@@ -11,21 +11,27 @@ operating voltage down to --v-min and up to --v-max, and at each point the
 reactive power it has to inject is read. The lowest point of the curve is
 the limit of voltage stability; the reactive margin is minus that Q: the
 Mvar of reactive load the bus can still take. A negative margin means the
-bus already lacks reactive power. Choose load buses: at a bus whose voltage
-is already controlled by a generator or SVS the curve has no meaning.
+bus already lacks reactive power.
+
+Automatic tap changers are locked at their present tap during the sweep
+(they would fight the probe); --free-taps leaves them free. A bus whose
+voltage a generator controls is skipped (CONTROLLED_BUS), and so is one
+controlled by an SVS unless --freeze-controllers, which holds the SVS at
+its present Q (the margin is then the reactive power needed beyond it).
 
 States: STABLE (minimum found), NO_MARGIN (negative margin),
 BOTTOM_NOT_REACHED (Q still falling at the lowest voltage that converged:
-the margin is at least the value shown), NOT_CONVERGED.
+the margin is at least the value shown), NOT_CONVERGED, CONTROLLED_BUS.
 
-The probe is deleted at the end, also from the PowerFactory recycle bin, and
-the scenario is not saved. The projects of [protection] refuse it or need
+The probe is deleted at the end, also from the PowerFactory recycle bin,
+taps and SVS are restored by writing the old values back, and the scenario
+is not saved. The projects of [protection] refuse it or need
 --confirm, because the probe is created inside the project.
 
 It writes output/qv_curve_<project>_<date>/: qv_<scenario>.csv (every point
 of every bus), qv_<scenario>.png and qv_summary.csv. Exit code 0; 2 if a
-margin is below [voltage_stability] qv_margin_min_mvar or negative; 1 on
-error.
+margin is below [voltage_stability] qv_margin_min_mvar or negative, or a
+curve did not converge (a skipped bus does not count); 1 on error.
 """
 
 import sys
@@ -77,6 +83,11 @@ def main(argv: list[str] | None = None) -> int:
                         help="highest voltage setpoint [pu] (default qv_v_max_pu)")
     parser.add_argument("--v-step", type=float, default=None,
                         help="voltage step [pu] (default qv_v_step_pu)")
+    parser.add_argument("--free-taps", action="store_true",
+                        help="leave automatic tap changers free during the sweep")
+    parser.add_argument("--freeze-controllers", action="store_true",
+                        help="hold an SVS that controls the bus at its present Q "
+                             "instead of skipping the bus")
     cli.add_output_arg(parser)
     cli.add_confirm_arg(parser)
     args = parser.parse_args(argv)
@@ -107,23 +118,30 @@ def main(argv: list[str] | None = None) -> int:
         for bus_name in args.bus:
             bus = vs.find_bus(app, bus_name)
             try:
-                res = vs.qv_curve(app, bus, v_min, v_max, v_step, lim)
+                res = vs.qv_curve(app, bus, v_min, v_max, v_step, lim,
+                                  freeze_taps=not args.free_taps,
+                                  freeze_controllers=args.freeze_controllers)
             except RuntimeError as exc:
                 print(f"  {bus_name}: {exc}")
                 rows.append({"scenario": name, "bus": bus_name, "status": vs.NOT_CONVERGED})
                 failed = True
                 continue
-            results.append(res)
             s = res.summary
-            margin_ok = s.status != vs.NOT_CONVERGED and s.q_margin_mvar >= (
-                st.qv_margin_min_mvar if st.qv_margin_min_mvar is not None else 0.0)
-            failed |= not margin_ok
-            rows.append({"scenario": name, "bus": res.bus, **asdict(s), "margin_ok": margin_ok})
+            row = {"scenario": name, "bus": res.bus, **asdict(s), "margin_ok": None,
+                   "notes": "; ".join(res.notes)}
+            if s.status != vs.CONTROLLED_BUS:
+                results.append(res)
+                row["margin_ok"] = s.status != vs.NOT_CONVERGED and s.q_margin_mvar >= (
+                    st.qv_margin_min_mvar if st.qv_margin_min_mvar is not None else 0.0)
+                failed |= not row["margin_ok"]
+            rows.append(row)
         if results:
             curves = pd.concat([r.curve.assign(bus=r.bus) for r in results], ignore_index=True)
             curves[["bus", "v_pu", "u_pu", "q_mvar", "converged"]].to_csv(
                 output / f"qv_{cli.safe_name(name)}.csv", index=False)
-            figure(results, output / f"qv_{cli.safe_name(name)}.png", f"QV curves - {name}")
+            if any(r.curve["converged"].any() for r in results):
+                figure(results, output / f"qv_{cli.safe_name(name)}.png",
+                       f"QV curves - {name}")
 
     if rows:
         pd.DataFrame(rows).to_csv(output / "qv_summary.csv", index=False)

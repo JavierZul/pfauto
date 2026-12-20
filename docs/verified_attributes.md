@@ -60,6 +60,7 @@ scenario**; `mode_inp` is grid data, common to all.
 | `ElmGenstat` | `sgn`, `cosn`, `P_max`, `mode_inp`, `ngnum` | Common (not scenario). `P_max` = sgn·cosn. `iopt_plim` **does not exist** in `ElmGenstat` (2026-11-10): the P limit is the `ComLdf` option |
 | `ElmGenstat` | `outserv`, `pgini`, `av_mode`, `qgini`, `cosgini`, `pf_recap`, `q_min`, `q_max`, `usetp` | Per scenario (`IsScenarioAttribute` = 1, 2026-11-10). cos φ = 1: `av_mode = constq`, `qgini = 0`, `cosgini = 1` |
 | `ElmGenstat` | `q_min`, `q_max` (p.u. of `sgn`), `cQ_min`, `cQ_max` (Mvar = q·sgn), `Qmin_a`, `Qmax_a` (effective limits, Mvar), `pQlimType` (IntQlim, capability curve; `None` = fixed limits) | Verified 2026-11-10. With `av_mode = constv` and `iopt_lim = 1` the LF respects `q_min`/`q_max` (the RES stay at ±tan(acos 0.95)·P). `iqtype`, `iQlim` do not exist |
+| `ElmGenstat` | `m:Q:bus1` [Mvar], `m:P:bus1` [MW] | LF results; **positive = delivered to the grid** (2026-12-20: a `constv` probe at 0.98 pu read +22.814 Mvar, the analytic injection 22.814). With `sgn` = 10000, `q_min`/`q_max` ±1 and P = 0, `c:Qmin`/`c:Qmax` and `Qmin_a`/`Qmax_a` = ±10000 Mvar and the bus holds `usetp` within 1e-6 pu |
 | `IntScenario` | `GetProjectFolder("scen").AddCopy(scen, name)` | Creates a scenario that copies another one with all its data (2026-11-10) |
 | `ElmSym` | `pgini` | PF stores 0 as 1e-10: compare with an absolute tolerance |
 | `ElmSym` | `av_mode` (`constv`/`constq`), `ip_ctrl`, `pgini`, `qgini`, `usetp` | per scenario |

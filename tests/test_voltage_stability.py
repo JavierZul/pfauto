@@ -206,7 +206,7 @@ def test_pv_curve_first_new_violation():
     res = vs.pv_curve(grid, lim, step=0.5, max_factor=5.0, tolerance=0.01, progress=None)
     s = res.summary
     # LOW (u < 0.9) from p > 400*sqrt(1/3) = 230.9 MW, i.e. lambda > 2.309
-    assert s.lambda_limits == 2.0 and s.limited_by.startswith("LOW Weak")
+    assert 2.29 <= s.lambda_limits <= 2.309 and s.limited_by.startswith("LOW Weak")
     assert 3.99 <= s.lambda_max <= 4.0
 
 
@@ -286,3 +286,65 @@ def test_analytic_qv_two_bus():
     assert q_min == pytest.approx(-118.36, abs=0.01)
     # Consistency: a reactive load of -q_min at bus 2 puts the case at its nose
     assert pv_nose_two_bus(110, 1.0, 5, 20, 50, 20 - q_min) == pytest.approx(1.0, abs=1e-4)
+
+
+def test_refine_boundary():
+    pts = vs.refine_boundary(lambda lam: {"bad": lam > 1.237} if lam <= 1.3 else None,
+                             1.2, 1.25, 0.001, lambda r: r["bad"])
+    good = [lam for lam, r in pts if not r["bad"]]
+    bad = [lam for lam, r in pts if r["bad"]]
+    assert 1.236 <= max(good) <= 1.237 < min(bad) <= 1.238
+
+
+def test_pv_curve_retries_a_failed_point_once():
+    grid = Grid(p_max=400.0)
+    calls = {"n": 0}
+    run = grid.run
+
+    def flaky():                      # 250 MW fails the first time only
+        p = sum(ld._attrs["plini"] for ld in grid.loads)
+        if abs(p - 250.0) < 1e-6 and calls["n"] == 0:
+            calls["n"] += 1
+            return 1
+        return run()
+    grid.ldf.Execute = flaky
+    res = vs.pv_curve(grid, step=0.5, max_factor=5.0, tolerance=0.01, progress=None)
+    assert calls["n"] == 1 and 2.5 in res.table["lambda"].tolist()
+    assert 3.99 <= res.summary.lambda_max <= 4.0
+
+
+def qv_grid(**extra):
+    bus = Obj("B", "ElmTerm", uknom=132.0, outserv=0, iUsage=0, **{"m:u": 1.0})
+    return bus, App(ElmTerm=[bus], **extra)
+
+
+def test_qv_skips_bus_with_voltage_controller():
+    bus, app = qv_grid(ElmSvs=[Obj("SVS", "ElmSvs", outserv=0, i_ctrl=1, bus1=Obj(
+        "c", cterm=None))])
+    app._objs["ElmSvs"][0]._attrs["bus1"] = Obj("c", cterm=bus)
+    res = vs.qv_curve(app, bus, progress=None)
+    assert res.summary.status == vs.CONTROLLED_BUS and "SVS" in res.notes[0]
+    assert "freeze_controllers" in res.notes[0] and res.curve.empty
+    gen = Obj("G", "ElmSym", outserv=0, av_mode="constv", bus1=Obj("c", cterm=bus))
+    bus, app = qv_grid(ElmSym=[gen])
+    gen._attrs["bus1"] = Obj("c", cterm=bus)
+    res = vs.qv_curve(app, bus, freeze_controllers=True, progress=None)
+    assert res.summary.status == vs.CONTROLLED_BUS and "G" in res.notes[0]
+
+
+def test_freeze_reads_then_writes_and_is_undone():
+    from pfauto.models.temporary import temporary_changes
+    bus = Obj("B", "ElmTerm")
+    svs = Obj("SVS", "ElmSvs", outserv=0, i_ctrl=1, qsetp=0.0, **{"m:Q:bus1": -35.0})
+    t1 = Obj("T1", "ElmTr2", outserv=0, ntrcn=1, nntap=0, **{"c:nntap": 3.0})
+    t2 = Obj("T2", "ElmTr2", outserv=0, ntrcn=0, nntap=1, **{"c:nntap": 1.0})
+    t3 = Obj("T3", "ElmTr3", outserv=0, ntrcn=1)
+    app = App(ElmTr2=[t1, t2], ElmTr3=[t3])
+    with temporary_changes() as ch:
+        notes = vs.freeze(app, ch, {"svs": [svs]}, taps=True)
+        assert (svs._attrs["i_ctrl"], svs._attrs["qsetp"]) == (2, -35.0)
+        assert (t1._attrs["ntrcn"], t1._attrs["nntap"]) == (0, 3)
+        assert (t2._attrs["ntrcn"], t2._attrs["nntap"]) == (0, 1)
+        assert len(notes) == 3 and "T3" in notes[2]
+    assert (svs._attrs["i_ctrl"], t1._attrs["ntrcn"], t1._attrs["nntap"]) == (1, 1, 0)
+    assert vs.freeze(app, ch, None, taps=False) == []

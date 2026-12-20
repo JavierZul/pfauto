@@ -15,8 +15,13 @@ service in proportion to their P (--dispatch proportional).
 
 Two margins are reported: up to the nose (voltage collapse) and up to the
 first violation against [limits] that the starting case did not have
-(usually a voltage below its band), which is what limits operation. The
-resolution of the second one is --step.
+(usually a voltage below its band), which is what limits operation. Both
+are located to --tolerance by bisection.
+
+Near the nose the Newton-Raphson load flow does not always fail at one
+clear factor (tap changers, reactive limits): a factor can fail and a
+slightly larger one converge, so the nose found can move by a few
+tolerances with another --step. A failed factor is tried twice.
 
 Loads and generator setpoints are restored by writing the old values back
 and the scenario is not saved. The projects of [protection] refuse it or

@@ -20,19 +20,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   to the nose and to the first violation against `[limits]` that the
   starting case did not have, the weakest bus, a CSV with the voltage of
   every bus at every point and a PNG of the weakest buses. Loads and
-  setpoints are restored by writing the old values back.
+  setpoints are restored by writing the old values back. A factor that
+  does not converge is tried a second time from the last good point, and
+  the first new violation is located by bisection to `--tolerance` too.
 - **QV curves** (`pfauto qv-curve --bus X`, `analysis.voltage_stability.qv_curve`):
   a temporary static generator with P = 0 and a ±10000 Mvar range controls
   the voltage of the bus; its setpoint is swept down and up from the
   operating voltage and the Q it injects is recorded. The reactive margin
   is minus the minimum of the curve (states `STABLE`, `NO_MARGIN`,
-  `BOTTOM_NOT_REACHED`, `NOT_CONVERGED`). The probe is deleted, also from
-  the recycle bin.
+  `BOTTOM_NOT_REACHED`, `NOT_CONVERGED`). Automatic tap changers
+  (`ElmTr2`) are locked at the tap of the starting load flow during the
+  sweep (`--free-taps` to leave them); a bus whose voltage a generator
+  controls is skipped (`CONTROLLED_BUS`), and so is one controlled by an
+  SVS unless `--freeze-controllers` holds the SVS at its present Q. The
+  probe is deleted, also from the recycle bin.
 - `[voltage_stability]` in `settings.toml` (`config.VoltageStability`):
   steps, ranges and optional minimum margins (`pv_margin_min_pct`,
   `qv_margin_min_mvar`; exit code 2 below them).
 - `reference.analytic.pv_nose_two_bus` and `qv_two_bus`: exact nose and QV
-  curve of the two-bus radial, used to check PowerFactory.
+  curve of the two-bus radial. Checked on PowerFactory: nose 3.43701 vs
+  3.43715 (−0.004 %), QV margin 118.357 vs 118.36 Mvar, worst Q difference
+  along the curve 0.001 Mvar.
 - `analysis.hosting_capacity.probe_generator` takes the probe name.
 
 ## [0.6.1] - 2026-12-20
