@@ -85,8 +85,11 @@ def main(argv: list[str] | None = None) -> int:
         table, signals = dy.transient_stability(app, target, clears, dyn, trip, args.location_pct)
         for row in table.itertuples():
             if row.simulation != dy.OK:
+                since = ("" if row.t_first_no_convergence_s is None
+                         or row.t_first_no_convergence_s != row.t_first_no_convergence_s
+                         else f", first at t = {row.t_first_no_convergence_s:g} s")
                 print(f"WARNING: {name}, {row.clear_ms:g} ms: the RMS simulation did not converge "
-                      f"({_warnings_text(row.no_convergence_warnings)}, last time step "
+                      f"({_warnings_text(row.no_convergence_warnings)}{since}, last time step "
                       f"{row.t_end_s:g} s); its results are not reliable")
         for ms, df in signals.items():
             df.to_csv(output / f"signals_{cli.safe_name(name)}_{ms:g}ms.csv", index=False)

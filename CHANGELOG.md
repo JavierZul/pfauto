@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-20
+
 ### Added
 
 - `pfauto export-pandapower` (`export.pandapower_net.build_net`) now exports
@@ -17,18 +19,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `impedance`; a bypassed capacitor becomes a closed bus-bus switch). What
   is approximated or left out raises an `ExportWarning`, printed by the
   command. The comparison with PF also covers three-winding transformers
-  and series elements, and the pandapower losses include them.
+  and series elements, and the pandapower losses include them. Checked on
+  PowerFactory: with the tap at the terminals PF and pandapower agree
+  exactly; with PF's default tap at the star point an off-neutral tap
+  leaves about 0.003 pu (warned). `trafo3w_losses(app)` gives the
+  `runpp(trafo3w_losses=...)` that matches PF's magnetising branch
+  (`TypTr3.i3loc`), used by the command.
 - `pfauto export-tables`: new sheets "Transformers 3W", "Series elements"
   and, per scenario, "Shunts" (type, rated kV, steps, Q injected).
 - **"No convergence" in RMS simulations**: `RmsSession.run` clears the
   output window before the run and keeps its lines (`messages`);
   `analysis.dynamics.simulation_check` flags "No convergence" messages, a
   run that stopped before `tstop` and non-finite signals as
-  `NO_CONVERGENCE`. `transient-stability` adds the columns `simulation`,
-  `no_convergence_warnings` and `t_end_s`, and a run that did not converge
-  is not counted as stable (also in the `--cct` bisection);
-  `frequency-response` marks every row `NO_CONVERGENCE`. Both print a
-  warning and exit with code 2.
+  `NO_CONVERGENCE`, with the time of the first message
+  (`t_first_no_convergence_s`; PF keeps going after it and its signals are
+  then meaningless, e.g. −25 Hz). `transient-stability` and
+  `frequency-response` add the columns `simulation`,
+  `no_convergence_warnings`, `t_first_no_convergence_s` and `t_end_s`; a
+  fault run that did not converge is not counted as stable (also in the
+  `--cct` bisection) and `frequency-response` adds `NO_CONVERGENCE` to every
+  status. Both print a warning and exit with code 2.
 
 ### Changed
 
@@ -216,7 +226,8 @@ live in `config/settings.toml` (or are passed as parameters), never in the code.
 - Unit tests that need no PowerFactory (fake objects and an invented grid),
   run in GitHub Actions on Windows and Ubuntu.
 
-[Unreleased]: https://github.com/JavierZul/pfauto/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/JavierZul/pfauto/compare/v0.6.1...HEAD
+[0.6.1]: https://github.com/JavierZul/pfauto/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/JavierZul/pfauto/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/JavierZul/pfauto/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/JavierZul/pfauto/compare/v0.3.1...v0.4.0

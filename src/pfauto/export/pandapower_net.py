@@ -30,6 +30,13 @@ Model (active scenario; PF 2026 SP3, docs/verified_attributes.md):
   pandapower's `vk_hv/mv/lv_percent`), each referred to the smaller rated
   power of its pair. pandapower has one tap changer per trafo3w: the winding
   with a tap range is exported (HV first) and the others stay at neutral.
+  The tap is exported at the terminals (pandapower `tap_at_star_point`
+  False): it matches PF exactly when the type has the tap at the terminals
+  (`TypTr3.itapos` = 1). With PF's default, the tap at the star point
+  (`itapos` = 0), an off-neutral tap leaves a small difference (0.003 pu
+  with +2 steps of 1.25 %; pandapower's own star-point tap was 0.025 pu off)
+  and an `ExportWarning`. Where PF puts the magnetising branch (`i3loc`) is
+  given by `trafo3w_losses(app)`, to pass to `runpp` (verified 2026-12-20).
 - ElmShnt   -> shunt (see `shunt_values`): capacitor `-qcapn` and reactor
   `qrean` Mvar per step at the rated voltage `ushnm`, with `ncapa` of
   `ncapx` steps. Other shunt types (R-L-C) are taken from the PF load flow
@@ -113,6 +120,22 @@ def voltage_setpoint(obj) -> float:
 
 
 WINDINGS = {"h": "hv", "m": "mv", "l": "lv"}
+TAP_AT_STAR_POINT = 0          # TypTr3.itapos: 0 = star point, 1 = terminals
+# TypTr3.i3loc (position of the magnetising branch: "Star Point:HV-Side:
+# MV-Side:LV-Side"; 0 verified) -> pandapower runpp(trafo3w_losses=...)
+MAGNETISING_POSITION = {0: "star", 1: "hv", 2: "mv", 3: "lv"}
+
+
+def trafo3w_losses(app) -> str:
+    """Value of pandapower's `runpp(trafo3w_losses=...)` that matches where PF
+    puts the magnetising branch of the three-winding transformers (`i3loc`
+    of their types). pandapower takes one value for the whole network: if
+    the types differ, the most common one; "hv" (pandapower's default) if
+    there are none."""
+    found = [MAGNETISING_POSITION.get(get(get(tr, "typ_id"), "i3loc"))
+             for tr in app.GetCalcRelevantObjects("*.ElmTr3")]
+    found = [f for f in found if f is not None]
+    return max(set(found), key=found.count) if found else "hv"
 
 
 def transformer_3w(tr) -> dict:
@@ -146,6 +169,10 @@ def transformer_3w(tr) -> dict:
         pos = get(tr, f"c:n3tap_{winding}")
         return _f(get(tr, f"n3tap_{winding}")) if pos is None else float(pos)
 
+    if position(w) != _f(get(typ, f"n3tp0_{w}")) and get(typ, "itapos") == TAP_AT_STAR_POINT:
+        warnings.warn(f"{tr.loc_name}: PF models the tap at the star point (TypTr3 itapos 0); "
+                      "pandapower gets it at the terminals, so voltages can differ by a few "
+                      "thousandths of a pu", ExportWarning, stacklevel=2)
     for other in with_range[1:]:
         if position(other) != _f(get(typ, f"n3tp0_{other}")):
             warnings.warn(f"{tr.loc_name}: pandapower keeps one tap changer per three-winding "

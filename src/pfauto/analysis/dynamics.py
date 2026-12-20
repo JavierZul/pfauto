@@ -23,8 +23,7 @@ the frequency hardly moves after a trip: `infinite_inertia_grids` lists those
 grids so that the command can warn.
 
 The pure parts (`stability_summary`, `frequency_metrics`, `critical_time`,
-`simulation_check`)
-work on the DataFrame of `calculations.rms.RmsSession.results()` (column "t"
+`simulation_check`, `case_result`, `with_simulation_check`) work on the DataFrame of `calculations.rms.RmsSession.results()` (column "t"
 and "<object>|<variable>") and are tested without PowerFactory.
 """
 
@@ -48,13 +47,36 @@ LOW_STEADY = "LOW_STEADY"
 NO_CONVERGENCE = "NO_CONVERGENCE"
 INFINITE_TAG_S = 1e5          # ElmXnet.tag at or above: infinite inertia
 
+SIMULATION_COLUMNS = ["simulation", "no_convergence_warnings", "t_first_no_convergence_s",
+                      "t_end_s"]
 STABILITY_COLUMNS = ["clear_ms", "stable", "status", "first_out_of_step",
                      "t_out_of_step_s", "max_swing_deg", "max_swing_machine",
-                     "simulation", "no_convergence_warnings", "t_end_s"]
+                     *SIMULATION_COLUMNS]
 
-# Output-window lines that say an RMS step did not converge.
-# TODO(verify on PF): exact wording of the PF 2026 SP3 RMS messages.
+# Output-window lines that say an RMS step did not converge. PF 2026 SP3
+# (verified 2026-12-20): "warn - (t=28:572 s) No convergence. Maximum number
+# of whole system iterations has been reached without convergence of network
+# model equations." The other patterns are a safety net.
 NO_CONVERGENCE_PATTERN = re.compile(r"no convergence|not converg|did not converge", re.IGNORECASE)
+# Simulation time of a message: "(t=28:572 s)", "(t=-100:000 ms)", "(t=03:20:00 min)"
+_TIME_PATTERN = re.compile(r"\(t=(-?[\d:]+)\s*(ms|s|min)\)")
+
+
+def message_time(line: str) -> float | None:
+    """Simulation time (s) at the start of an output-window line, or None.
+    PF writes "SS:mmm s", "SSS:mmm ms" and "MM:SS:hh min"."""
+    m = _TIME_PATTERN.search(line)
+    if not m:
+        return None
+    parts, unit = m.group(1).split(":"), m.group(2)
+    try:
+        if unit == "min" and len(parts) == 3:
+            sign = -1.0 if parts[0].startswith("-") else 1.0
+            return sign * (abs(int(parts[0])) * 60 + float(f"{parts[1]}.{parts[2]}"))
+        value = float(".".join(parts[:2]))
+    except ValueError:
+        return None
+    return value / 1000 if unit == "ms" else value
 
 
 # ---------------------------------------------------------------------------
@@ -100,8 +122,11 @@ def simulation_check(df: pd.DataFrame, messages: list[str] | None, tstop: float,
     window not read), a last time step clearly before `tstop` (more than
     max(5 dt, 0.1 s): the time column is uneven) or non-finite signal
     values. Returns `simulation` (OK / NO_CONVERGENCE),
-    `no_convergence_warnings` (None if the window was not read), `t_end_s`,
-    `first_warning` and `problems` (text)."""
+    `no_convergence_warnings` (None if the window was not read),
+    `t_first_no_convergence_s` (from the first such message; the signals
+    after it are not reliable: in a frequency collapse PF went on to report
+    -25 Hz), `t_end_s`, `first_warning` and `problems` (text). PF still ends
+    with "Simulation successfully executed"."""
     lines = None if messages is None else [m for m in messages
                                            if NO_CONVERGENCE_PATTERN.search(m)]
     t_end = float(df["t"].iloc[-1]) if len(df) else float("nan")
@@ -113,8 +138,10 @@ def simulation_check(df: pd.DataFrame, messages: list[str] | None, tstop: float,
         problems.append(f"the simulation stopped at t = {t_end:g} s instead of {tstop:g} s")
     if values.size and not np.isfinite(values).all():
         problems.append("signals with non-finite values")
+    t_first = message_time(lines[0]) if lines else None
     return {"simulation": NO_CONVERGENCE if problems else OK,
             "no_convergence_warnings": None if lines is None else len(lines),
+            "t_first_no_convergence_s": t_first,
             "t_end_s": round(t_end, 4), "first_warning": lines[0] if lines else "",
             "problems": "; ".join(problems)}
 
@@ -126,9 +153,7 @@ def case_result(df: pd.DataFrame, check: dict, t_event: float = 0.0) -> dict:
     row = stability_summary(df, t_event)
     if check["simulation"] != OK and row["stable"]:
         row.update(stable=False, status=NO_CONVERGENCE)
-    row.update(simulation=check["simulation"],
-               no_convergence_warnings=check["no_convergence_warnings"],
-               t_end_s=check["t_end_s"])
+    row.update({c: check[c] for c in SIMULATION_COLUMNS})
     return row
 
 
@@ -276,8 +301,8 @@ def frequency_response(app, generator, dyn: Dynamics | None = None) -> tuple[pd.
                                                                               pd.DataFrame,
                                                                               dict]:
     """(summary per bus, signals, simulation check) after tripping
-    `generator` at t = 0. If the run did not converge, every row's status
-    also says NO_CONVERGENCE."""
+    `generator` at t = 0. The summary has the simulation columns
+    (`with_simulation_check`)."""
     from pfauto.calculations.rms import rms_session
     dyn = dyn or Dynamics()
     with rms_session(app) as rms:
@@ -288,8 +313,16 @@ def frequency_response(app, generator, dyn: Dynamics | None = None) -> tuple[pd.
         rms.run(dyn.tstop_frequency_s, dyn.dt_s)
         df = rms.results()
         check = simulation_check(df, rms.messages, dyn.tstop_frequency_s, dyn.dt_s)
-    summary = frequency_summary(df, dyn)
+    return with_simulation_check(frequency_summary(df, dyn), check), df, check
+
+
+def with_simulation_check(summary: pd.DataFrame, check: dict) -> pd.DataFrame:
+    """Frequency summary plus the simulation columns of `check`; if the run
+    did not converge, every status also says NO_CONVERGENCE."""
+    summary = summary.copy()
     if check["simulation"] != OK:
         summary["status"] = summary["status"].map(
             lambda st: NO_CONVERGENCE if st == OK else f"{st},{NO_CONVERGENCE}")
-    return summary, df, check
+    for c in SIMULATION_COLUMNS:
+        summary[c] = check[c]
+    return summary
