@@ -9,8 +9,11 @@ A three-phase fault on a bus or a line (--fault, by name) at t = 0, cleared
 after each --clear-ms (default 100 ms) by removing the fault, or, with
 --trip-line (only for a line), by taking the faulted line out of service.
 A case is unstable when a synchronous machine slips a pole (s:outofstep).
---cct also searches the critical clearing time by bisection (one simulation
-per step).
+A run that did not converge ("No convergence" in the output window, or a
+simulation that stopped early) gets the status NO_CONVERGENCE and is not
+counted as stable. --cct also searches the critical clearing time by
+bisection (one simulation per step; a run that did not converge counts as
+unstable).
 
 The RMS simulation uses its own events folder and result object in the
 study case, deleted afterwards (also from the recycle bin); the ComInc and
@@ -21,7 +24,7 @@ power constant.
 
 It writes output/transient_<project>_<date>/: summary_<scenario>.csv and the
 signals of each run (signals_<scenario>_<ms>ms.csv). Exit code 2 if any case
-is unstable.
+is unstable or did not converge.
 """
 
 import sys
@@ -31,6 +34,13 @@ import pandas as pd
 
 from pfauto import cli, config
 from pfauto.analysis import dynamics as dy
+
+
+def _warnings_text(n) -> str:
+    """Number of "No convergence" messages, or why it is not known."""
+    if n is None or n != n:          # None or NaN: the output window was not read
+        return "output window not read"
+    return f'{int(n)} "No convergence" message(s)'
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -73,6 +83,11 @@ def main(argv: list[str] | None = None) -> int:
     for scenario in cli.each_scenario(app, args):
         name = scenario.loc_name if scenario else "active"
         table, signals = dy.transient_stability(app, target, clears, dyn, trip, args.location_pct)
+        for row in table.itertuples():
+            if row.simulation != dy.OK:
+                print(f"WARNING: {name}, {row.clear_ms:g} ms: the RMS simulation did not converge "
+                      f"({_warnings_text(row.no_convergence_warnings)}, last time step "
+                      f"{row.t_end_s:g} s); its results are not reliable")
         for ms, df in signals.items():
             df.to_csv(output / f"signals_{cli.safe_name(name)}_{ms:g}ms.csv", index=False)
         if args.cct:
@@ -89,7 +104,8 @@ def main(argv: list[str] | None = None) -> int:
         table.to_csv(output / f"summary_{cli.safe_name(name)}.csv", index=False)
         print(f"\n{name}: fault at {args.fault}")
         print(table.to_string(index=False))
-        ok &= bool(table.loc[table["status"].isin([dy.OK, dy.UNSTABLE]), "stable"].all())
+        cases = table[~table["status"].astype(str).str.startswith("CCT_")]
+        ok &= bool(cases["stable"].all())
     print(f"\nTables in: {output}")
     return 0 if ok else 2
 

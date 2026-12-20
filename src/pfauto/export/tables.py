@@ -1,11 +1,12 @@
 """Tables of the components and the dispatch of a grid.
 
-- Component summary (common to all scenarios): lines, transformers,
-  generators, loads, SVS and external grid.
+- Component summary (common to all scenarios): lines, two- and
+  three-winding transformers, series reactors and capacitors, generators,
+  SVS and external grid.
 - Per scenario, after a load flow: P/Q dispatch of generators (synchronous
-  and RES), SVS and external grid, and a summary row (demand, conventional
-  and RES generation, interconnection, losses, voltages and maximum
-  loading).
+  and RES), SVS and external grid, loads, shunts (steps in service and Q),
+  and a summary row (demand, conventional and RES generation,
+  interconnection, losses, voltages and maximum loading).
 
 PF signs: P/Q of generators, SVS and external grid > 0 = injected into the
 grid; the SVS gives Q < 0 when it injects (docs/verified_attributes.md), so
@@ -20,6 +21,7 @@ import pandas as pd
 
 from pfauto.attributes import get, terminal_of
 from pfauto.config import Demand, Design, Res, Technologies
+from pfauto.export.grid_json import shunt_ratings
 
 
 def technology(gen_name: str, res: Res | None = None, technologies: Technologies | None = None,
@@ -125,6 +127,58 @@ def generators_table(app, res: Res | None = None,
     return pd.DataFrame(rows).sort_values("generator", ignore_index=True)
 
 
+TRANSFORMER_3W_COLUMNS = [
+    "transformer", "hv_bus", "mv_bus", "lv_bus", "type",
+    "S_hv_MVA", "S_mv_MVA", "S_lv_MVA", "kV_hv", "kV_mv", "kV_lv",
+    "uk_hv_mv_pct", "uk_mv_lv_pct", "uk_lv_hv_pct",
+    "Pcu_hv_mv_kW", "Pcu_mv_lv_kW", "Pcu_lv_hv_kW", "units"]
+
+
+def transformers_3w_table(app) -> pd.DataFrame:
+    """Three-winding transformers. uk and copper losses per pair of windings
+    (TypTr3 `_h` = HV-MV, `_m` = MV-LV, `_l` = LV-HV)."""
+    rows = []
+    for tr in app.GetCalcRelevantObjects("*.ElmTr3"):
+        typ = get(tr, "typ_id")
+        row = {"transformer": tr.loc_name, "hv_bus": terminal_of(get(tr, "bushv")),
+               "mv_bus": terminal_of(get(tr, "busmv")), "lv_bus": terminal_of(get(tr, "buslv")),
+               "type": typ.loc_name if typ else None, "units": get(tr, "nt3nm", 1)}
+        for w, side in (("h", "hv"), ("m", "mv"), ("l", "lv")):
+            row[f"S_{side}_MVA"] = _r(get(typ, f"strn3_{w}"), 1)
+            row[f"kV_{side}"] = get(typ, f"utrn3_{w}")
+        for w, pair in (("h", "hv_mv"), ("m", "mv_lv"), ("l", "lv_hv")):
+            row[f"uk_{pair}_pct"] = _r(get(typ, f"uktr3_{w}"), 2)
+            row[f"Pcu_{pair}_kW"] = _r(get(typ, f"pcut3_{w}"), 1)
+        rows.append(row)
+    return pd.DataFrame(rows, columns=TRANSFORMER_3W_COLUMNS).sort_values(
+        "transformer", ignore_index=True)
+
+
+SERIES_COLUMNS = ["element", "kind", "from_bus", "to_bus", "kV", "I_rated_kA",
+                  "S_rated_MVA", "R_ohm", "X_ohm", "bypassed"]
+
+
+def series_elements_table(app) -> pd.DataFrame:
+    """Series reactors (ElmSind) and series capacitors (ElmScap). X_ohm is
+    the reactance as entered in PF (`xrea` or `xcap`, positive for both);
+    `kind` tells them apart."""
+    rows = []
+    for cls, kind, x_attr in (("ElmSind", "reactor", "xrea"), ("ElmScap", "capacitor", "xcap")):
+        for s in app.GetCalcRelevantObjects(f"*.{cls}"):
+            kv, ka = get(s, "ucn"), get(s, "Curn")
+            rows.append({
+                "element": s.loc_name, "kind": kind,
+                "from_bus": terminal_of(get(s, "bus1")), "to_bus": terminal_of(get(s, "bus2")),
+                "kV": kv, "I_rated_kA": _r(ka, 3),
+                "S_rated_MVA": _r(math.sqrt(3) * kv * ka, 1) if kv and ka else None,
+                "R_ohm": _r(get(s, "rrea"), 4) if cls == "ElmSind" else None,
+                "X_ohm": _r(get(s, x_attr), 4),
+                "bypassed": bool(get(s, "ibypassed", 0)) if cls == "ElmScap" else None,
+            })
+    return pd.DataFrame(rows, columns=SERIES_COLUMNS).sort_values(
+        ["kind", "element"], ignore_index=True)
+
+
 def svs_table(app) -> pd.DataFrame:
     rows = []
     for s in app.GetCalcRelevantObjects("*.ElmSvs"):
@@ -135,7 +189,9 @@ def svs_table(app) -> pd.DataFrame:
             "Q_capacitive_max_Mvar": _r(abs(qmin) * ncap, 1),
             "control": "voltage" if get(s, "i_ctrl") == 1 else get(s, "i_ctrl"),
         })
-    return pd.DataFrame(rows).sort_values("svs", ignore_index=True)
+    return pd.DataFrame(rows, columns=["svs", "bus", "Q_inductive_max_Mvar",
+                                       "Q_capacitive_max_Mvar", "control"]).sort_values(
+        "svs", ignore_index=True)
 
 
 def external_grid_table(app) -> pd.DataFrame:
@@ -224,6 +280,24 @@ def loads_table(app, scenario: str, demand: Demand | None = None) -> pd.DataFram
                      "P_MW": _r(p, 1), "Q_Mvar": _r(q, 1),
                      "cos_phi": _r(p / math.hypot(p, q), 3) if p else None})
     return pd.DataFrame(rows).sort_values("load", ignore_index=True)
+
+
+SHUNT_COLUMNS = ["scenario", "shunt", "bus", "type", "kV", "Mvar_per_step", "steps_max",
+                 "steps_active", "in_service", "Q_Mvar"]
+
+
+def shunts_table(app, scenario: str) -> pd.DataFrame:
+    """Shunts of the scenario: type, rated voltage, steps and the Q of the
+    load flow, positive = injected (capacitor). PF gives `m:Q:bus1` < 0 for
+    a capacitor, so the sign is changed (as for the SVS)."""
+    rows = []
+    for sh in app.GetCalcRelevantObjects("*.ElmShnt"):
+        on = _in_service(sh)
+        q = -(get(sh, "m:Q:bus1", 0.0) or 0.0) if on else 0.0
+        rows.append({"scenario": scenario, "shunt": sh.loc_name,
+                     "bus": terminal_of(get(sh, "bus1")), **shunt_ratings(sh),
+                     "in_service": on, "Q_Mvar": _r(q, 1)})
+    return pd.DataFrame(rows, columns=SHUNT_COLUMNS).sort_values("shunt", ignore_index=True)
 
 
 def scenario_summary(scenario: str, dispatch: pd.DataFrame, loads: pd.DataFrame,

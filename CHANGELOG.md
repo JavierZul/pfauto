@@ -7,6 +7,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `pfauto export-pandapower` (`export.pandapower_net.build_net`) now exports
+  three-winding transformers (`ElmTr3` -> `trafo3w`; uk and copper losses
+  per pair of windings, phase shifts, one tap changer), shunts (`ElmShnt` ->
+  `shunt`; capacitor and reactor with their steps, R-L-C from the load-flow
+  results) and series reactors and capacitors (`ElmSind`/`ElmScap` ->
+  `impedance`; a bypassed capacitor becomes a closed bus-bus switch). What
+  is approximated or left out raises an `ExportWarning`, printed by the
+  command. The comparison with PF also covers three-winding transformers
+  and series elements, and the pandapower losses include them.
+- `pfauto export-tables`: new sheets "Transformers 3W", "Series elements"
+  and, per scenario, "Shunts" (type, rated kV, steps, Q injected).
+- **"No convergence" in RMS simulations**: `RmsSession.run` clears the
+  output window before the run and keeps its lines (`messages`);
+  `analysis.dynamics.simulation_check` flags "No convergence" messages, a
+  run that stopped before `tstop` and non-finite signals as
+  `NO_CONVERGENCE`. `transient-stability` adds the columns `simulation`,
+  `no_convergence_warnings` and `t_end_s`, and a run that did not converge
+  is not counted as stable (also in the `--cct` bisection);
+  `frequency-response` marks every row `NO_CONVERGENCE`. Both print a
+  warning and exit with code 2.
+
+### Changed
+
+- `analysis.dynamics.frequency_response` returns a third item, the
+  simulation check.
+
+### Fixed
+
+- `export.tables.svs_table` no longer fails on a grid without SVS.
+
 ## [0.6.0] - 2026-12-07
 
 ### Added

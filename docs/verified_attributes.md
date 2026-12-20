@@ -446,7 +446,15 @@ to 49.96 Hz, because the external grid has infinite inertia. ComInc took
 
 ### Pending verification
 
-Nothing pending.
+Read by 0.6.1 and not checked yet on PowerFactory (until then `get()` returns
+`None` and 0 is used):
+
+- `TypTr3`: `pfe` (no-load losses, kW), `curm3` (magnetising current, %),
+  `n3tp0_h`/`_m`/`_l` (neutral tap), and whether `uktr3_*`/`pcut3_*` are
+  referred to the smaller rated power of each pair (as pandapower assumes).
+- `ElmTr3`: `c:n3tap_m`, `c:n3tap_l` (LF taps of MV and LV).
+- Wording of the RMS "No convergence" messages in the output window
+  (`analysis.dynamics.NO_CONVERGENCE_PATTERN`).
 
 ## Single-line diagram (IntGrfnet / IntGrf / IntGrfcon), verified 2026-11-11
 

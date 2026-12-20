@@ -20,8 +20,14 @@ Same housekeeping as transient-stability: own events and result object,
 deleted afterwards; options restored; scenario not saved; [protection]
 projects refuse it or need --confirm.
 
+A run that did not converge ("No convergence" in the output window, e.g.
+a frequency collapse in an island, or a simulation that stopped early) is
+reported and its rows get the status NO_CONVERGENCE: the numbers are not
+reliable.
+
 It writes output/frequency_<project>_<date>/: frequency_<scenario>.csv
-(summary) and signals_<scenario>.csv. Exit code 2 if a limit is exceeded.
+(summary) and signals_<scenario>.csv. Exit code 2 if a limit is exceeded or
+the simulation did not converge.
 """
 
 import sys
@@ -63,7 +69,12 @@ def main(argv: list[str] | None = None) -> int:
     ok = True
     for scenario in cli.each_scenario(app, args):
         name = scenario.loc_name if scenario else "active"
-        summary, signals = dy.frequency_response(app, gen, dyn)
+        summary, signals, check = dy.frequency_response(app, gen, dyn)
+        if check["simulation"] != dy.OK:
+            print(f"WARNING: {name}: the RMS simulation did not converge ({check['problems']}); "
+                  "its results are not reliable")
+            if check["first_warning"]:
+                print(f"  first message: {check['first_warning']}")
         summary.to_csv(output / f"frequency_{cli.safe_name(name)}.csv", index=False)
         signals.to_csv(output / f"signals_{cli.safe_name(name)}.csv", index=False)
         print(f"\n{name}: trip of {args.trip}")
