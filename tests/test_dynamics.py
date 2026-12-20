@@ -237,3 +237,80 @@ def test_rms_session_cleans_up_after_error(monkeypatch):
             s.run(tstop=1.0)
             raise ValueError
     assert case.children == [] and sim.GetAttribute("tstop") == 1.0
+
+
+# ---------------------------------------------------------------------------
+# Simulation check ("No convergence")
+# ---------------------------------------------------------------------------
+
+def _signals(t_end=5.0, value=1.0):
+    t = np.linspace(-0.1, t_end, 50)
+    return pd.DataFrame({"t": t, "G1|s:firel": np.full_like(t, 30.0),
+                         "G1|s:outofstep": np.zeros_like(t), "B1|m:fehz": np.full_like(t, value)})
+
+
+def test_simulation_check_ok_and_window_not_read():
+    ok = dy.simulation_check(_signals(4.98), ["Simulation successfully executed"], tstop=5.0)
+    assert ok["simulation"] == dy.OK and ok["no_convergence_warnings"] == 0
+    unknown = dy.simulation_check(_signals(), None, tstop=5.0)
+    assert unknown["simulation"] == dy.OK and unknown["no_convergence_warnings"] is None
+
+
+def test_simulation_check_finds_no_convergence_messages():
+    lines = ["Newton-Raphson converged with 3 iterations",
+             "warn - 't=12.340 s': No convergence in time step",
+             "warn - 't=12.350 s': No convergence in time step",
+             "Simulation successfully executed"]
+    c = dy.simulation_check(_signals(), lines, tstop=5.0)
+    assert c["simulation"] == dy.NO_CONVERGENCE and c["no_convergence_warnings"] == 2
+    assert "12.340" in c["first_warning"]
+
+
+def test_simulation_check_stopped_early_or_nan():
+    early = dy.simulation_check(_signals(t_end=2.0), [], tstop=5.0)
+    assert early["simulation"] == dy.NO_CONVERGENCE and "stopped at t = 2" in early["problems"]
+    nan = dy.simulation_check(_signals(value=np.nan), [], tstop=5.0)
+    assert nan["simulation"] == dy.NO_CONVERGENCE and "non-finite" in nan["problems"]
+
+
+def test_case_result_does_not_count_a_failed_run_as_stable():
+    df = _signals()
+    bad = dy.simulation_check(df, ["No convergence"], tstop=5.0)
+    row = dy.case_result(df, bad)
+    assert (row["stable"], row["status"], row["simulation"]) == (False, dy.NO_CONVERGENCE,
+                                                                 dy.NO_CONVERGENCE)
+    good = dy.case_result(df, dy.simulation_check(df, [], tstop=5.0))
+    assert (good["stable"], good["status"]) == (True, dy.OK)
+    unstable = df.copy()
+    unstable.loc[unstable["t"] > 1.0, "G1|s:outofstep"] = 1.0
+    assert dy.case_result(unstable, bad)["status"] == dy.UNSTABLE
+
+
+class FakeWindow:
+    def __init__(self, log):
+        self.lines, self.log = [], log
+
+    def Clear(self):
+        self.lines = []
+        self.log["cleared"] = self.log.get("cleared", 0) + 1
+
+    def GetContent(self):
+        return list(self.lines)
+
+
+def test_rms_session_reads_the_output_window(monkeypatch):
+    app, case, inc, sim, log, _ = fake_app(monkeypatch)
+    window = FakeWindow(log)
+    window.lines = ["old message from before"]
+    app.GetOutputWindow = lambda: window
+    run = sim.Execute
+
+    def sim_execute():
+        window.lines.append("No convergence")
+        return run()
+    sim.Execute = sim_execute
+    with rms.rms_session(app) as s:
+        s.outage(Obj("G1", "ElmSym"))
+        s.run(tstop=1.0)
+        assert s.messages == ["No convergence"] and s.tstop == 1.0
+    assert log["cleared"] == 1

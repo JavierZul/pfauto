@@ -72,3 +72,39 @@ def test_components_include_res():
     g = tb.generators_table(app, res).set_index("generator")
     assert g.loc["Wind East", "technology"] == "wind"
     assert g.loc["Wind East", "P_max_MW"] == pytest.approx(200.0, abs=0.1)
+
+
+def test_three_winding_transformers_series_elements_and_shunts():
+    from fake_pf import App, Obj, cub
+    hv, mv, lv = (Obj(n, "ElmTerm") for n in ("132 A", "33 A", "11 A"))
+    typ = Obj("T3 type", "TypTr3", strn3_h=100.0, strn3_m=60.0, strn3_l=40.0,
+              utrn3_h=132.0, utrn3_m=33.0, utrn3_l=11.0, uktr3_h=12.0, uktr3_m=8.0,
+              uktr3_l=15.0, pcut3_h=300.0, pcut3_m=120.0, pcut3_l=200.0)
+    tr3 = Obj("T3", "ElmTr3", typ_id=typ, bushv=cub(hv), busmv=cub(mv), buslv=cub(lv), nt3nm=1)
+    rea = Obj("SR", "ElmSind", bus1=cub(hv), bus2=cub(mv), ucn=132.0, Curn=0.5, rrea=0.5,
+              xrea=12.0)
+    cap = Obj("SC", "ElmScap", bus1=cub(hv), bus2=cub(mv), ucn=132.0, Curn=1.0, xcap=20.0,
+              ibypassed=1)
+    sh = Obj("Cap A", "ElmShnt", bus1=cub(mv), outserv=0, shtype=2, ushnm=33.0, qcapn=5.0,
+             ncapx=4, ncapa=2, **{"m:Q:bus1": -9.8})
+    app = App(ElmTr3=[tr3], ElmSind=[rea], ElmScap=[cap], ElmShnt=[sh])
+
+    t = tb.transformers_3w_table(app).iloc[0]
+    assert (t.hv_bus, t.mv_bus, t.lv_bus) == ("132 A", "33 A", "11 A")
+    assert (t.uk_hv_mv_pct, t.uk_mv_lv_pct, t.uk_lv_hv_pct) == (12.0, 8.0, 15.0)
+    assert t.S_lv_MVA == 40.0
+
+    s = tb.series_elements_table(app).set_index("element")
+    assert s.loc["SC", "kind"] == "capacitor" and s.loc["SC", "bypassed"]
+    assert s.loc["SR", "S_rated_MVA"] == pytest.approx(114.3, abs=0.1)   # sqrt(3) * 132 * 0.5
+
+    sh_row = tb.shunts_table(app, "High").iloc[0]
+    assert (sh_row.type, sh_row.steps_active, sh_row.Q_Mvar) == ("capacitor", 2, 9.8)
+
+
+def test_component_tables_of_a_grid_without_those_elements_are_empty():
+    from fake_pf import App
+    app = App()
+    for table in (tb.transformers_3w_table(app), tb.series_elements_table(app),
+                  tb.shunts_table(app, "x"), tb.svs_table(app)):
+        assert table.empty and len(table.columns) > 0

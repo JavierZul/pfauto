@@ -6,6 +6,7 @@
         rms.watch(gen, "s:firel", "s:outofstep")
         rms.run(tstop=5.0)
         signals = rms.results()                       # DataFrame, column "t"
+        rms.messages                                  # output-window lines of the run
 
 PowerFactory 2026 SP3 behaviour that this module handles (verified
 2026-12-07; docs/verified_attributes.md and docs/powerfactory_notes.md):
@@ -19,8 +20,11 @@ PowerFactory 2026 SP3 behaviour that this module handles (verified
 - `ComInc.Execute()` creates an `IntScn` "Simulation Scan" in the study case
   and rewrites `p_simscn` and `dtout`, and `ComSim.Execute()` rewrites
   `dtstop` (relative stop time): they are put back at the end.
-- `ComSim.Execute()` returns 0 even after a pole slip or a failed event:
-  stability is judged from the signals (`s:outofstep`), not the code.
+- `ComSim.Execute()` returns 0 even after a pole slip, a failed event or
+  hundreds of "No convergence" warnings: stability is judged from the
+  signals (`s:outofstep`), and the run itself from the output window, which
+  `run` clears before ComInc and reads after ComSim (`messages`; see
+  `analysis.dynamics.simulation_check`).
 - `EvtSwitch` needs a breaker (`StaSwitch`) in the cubicle and does nothing
   without one; `EvtOutage` works always, so it is used to trip elements.
 
@@ -58,6 +62,8 @@ class RmsSession:
         self.sim = sim
         self._n = 0
         self._watched: list[tuple] = []   # (object, variable)
+        self.messages: list[str] | None = None   # output window of the last run
+        self.tstop: float | None = None
 
     # -- events -------------------------------------------------------------
     def _event(self, cls: str, target, at: float, **attrs):
@@ -98,7 +104,14 @@ class RmsSession:
             self._watched.append((obj, var))
 
     def run(self, tstop: float, dt: float = 0.01, tstart: float = -0.1) -> None:
-        """Initial conditions and simulation up to `tstop` s (absolute)."""
+        """Initial conditions and simulation up to `tstop` s (absolute).
+
+        The output window is cleared first and its lines are kept in
+        `messages` afterwards (None if it cannot be read)."""
+        self.tstop = float(tstop)
+        window = _output_window(self.app)
+        if window is not None:
+            window.Clear()
         self.inc.iopt_sim = "rms"
         self.inc.iopt_net = "sym"
         self.inc.dtgrd = float(dt)
@@ -107,9 +120,11 @@ class RmsSession:
         self.inc.p_resvar = self.res
         code = self.inc.Execute()
         if code != 0:
+            self.messages = _read_window(window)
             raise RuntimeError(f"The initial conditions (ComInc) failed (code {code})")
         self.sim.tstop = float(tstop)
         code = self.sim.Execute()
+        self.messages = _read_window(window)
         if code != 0:
             raise RuntimeError(f"The RMS simulation (ComSim) failed (code {code})")
 
@@ -125,6 +140,23 @@ class RmsSession:
         for ev in self.events.GetContents():
             delete_for_good(self.app, ev)
         self._n = 0
+
+
+def _output_window(app):
+    """PF output window (`app.GetOutputWindow()`), or None if not available."""
+    try:
+        return app.GetOutputWindow()
+    except Exception:          # noqa: BLE001 (old API, fake app in tests)
+        return None
+
+
+def _read_window(window) -> list[str] | None:
+    if window is None:
+        return None
+    try:
+        return [str(line) for line in window.GetContent()]
+    except Exception:          # noqa: BLE001
+        return None
 
 
 def read_results(res, watched) -> pd.DataFrame:

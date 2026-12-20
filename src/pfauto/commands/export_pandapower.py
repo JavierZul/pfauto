@@ -11,7 +11,8 @@ pandapower_net), `pandapower.runpp` and comparison of voltages, loadings,
 losses and exchange with the external grid. With --exclude, the given
 elements are left out of service only in pandapower (variants without
 touching the PF model); the comparison with PF then makes no sense and is
-not done.
+not done. Three-winding transformers, shunts and series reactors/capacitors
+are included; anything approximated is printed as a note.
 
 It writes to output/pandapower/: <scenario>.json (pandapower network),
 validation_<scenario>_buses.csv / _branches.csv and validation_summary.csv.
@@ -28,7 +29,8 @@ import pandas as pd
 
 from pfauto import cli, config
 from pfauto.calculations.load_flow import run_load_flow
-from pfauto.export.pandapower_net import PPOptions, build_net, compare_with_pf
+from pfauto.export.pandapower_net import (ExportWarning, PPOptions, build_net,
+                                          compare_with_pf)
 
 TOL_U_PU = 0.005
 TOL_LOSSES = 0.02     # relative
@@ -64,9 +66,16 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{name}: {exc}; skipped")
             ok = False
             continue
-        net = build_net(app, PPOptions(name=f"{args.net_name or args.project} - {name}",
-                                       exclude=tuple(args.exclude), lim=lim, design=des,
-                                       res=res, technologies=config.technologies(cfg)))
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always", ExportWarning)
+            net = build_net(app, PPOptions(name=f"{args.net_name or args.project} - {name}",
+                                           exclude=tuple(args.exclude), lim=lim, design=des,
+                                           res=res, technologies=config.technologies(cfg)))
+        for w in caught:
+            if issubclass(w.category, ExportWarning):
+                print(f"{name}: note: {w.message}")
+            else:
+                warnings.showwarning(w.message, w.category, w.filename, w.lineno)
         row = {"scenario": name, "removed": "; ".join(args.exclude)}
         try:
             with warnings.catch_warnings():
