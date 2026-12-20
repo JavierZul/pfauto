@@ -176,3 +176,30 @@ Verified 2026-12-07 (PF 2026 SP3); attribute names in
 - `reinforcements` functions change the grid only: when moving or deleting an
   element the old symbol stays in the diagram and has to be removed by hand
   (graphic object only).
+
+## Voltage stability (PV/QV curves)
+
+Checked on PowerFactory 2026 SP3 on 2026-12-20 (two-bus validation project
+and the test grid).
+
+- **Two-bus check.** The PV nose found by scaling the load until the load
+  flow fails is 3.43701 against the exact 3.43715 (−0.004 %,
+  `reference.analytic.pv_nose_two_bus`); the Newton-Raphson load flow
+  converges up to very close to the nose. The QV curve with the probe
+  matches `qv_two_bus` within 0.001 Mvar from 0.3 to 1.1 pu (margin
+  118.357 Mvar at 0.50 pu) and the probe holds its setpoint within 1e-6 pu.
+- **Two voltage controllers on one bus do not converge.** A constant-voltage
+  probe at a bus whose voltage an SVS (`i_ctrl = 1`) already controls fails
+  even at the operating voltage. `qv-curve` skips such buses
+  (`CONTROLLED_BUS`) or holds the SVS at constant Q.
+- **Tap changers distort the QV curve.** At a 132 kV bus fed by
+  transformers with automatic taps (`ntrcn = 1`) the curve jumped by more
+  than 1000 Mvar around the tap setpoint. `qv-curve` locks them at the tap
+  of the starting load flow (`c:nntap` written to `nntap`, `ntrcn = 0`).
+- **The nose is path dependent on a real grid.** On the test grid a factor
+  failed (1.25) and two larger ones that bisection tried afterwards from a
+  good point converged; with step 0.1 the nose came out at 1.225, with 0.05
+  at 1.244. `pv-curve` retries a failed factor once from the last good point.
+- PowerFactory has native commands `ComPvcurves`, `ComQvcurves`, `ComVstab`,
+  `ComVstabrep` and the result object `IntQvcurve` (listed in
+  `datascheme.db`); pfauto does not use them yet.

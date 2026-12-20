@@ -307,6 +307,33 @@ def hosting_capacity(cfg: dict) -> HostingCapacity:
 
 
 @dataclass(frozen=True)
+class VoltageStability:
+    """Settings of `pfauto pv-curve` and `pfauto qv-curve` (section
+    [voltage_stability]).
+
+    PV: the loads are scaled from 1.0 in steps of `pv_step` up to
+    `pv_max_factor`; the nose is located to `pv_tolerance`. A loadability
+    margin below `pv_margin_min_pct` (% of the scaled demand) is reported as
+    a violation. QV: the voltage of the bus is swept between `qv_v_min_pu`
+    and `qv_v_max_pu` in steps of `qv_v_step_pu`; a reactive margin below
+    `qv_margin_min_mvar` is a violation. None disables a check.
+    """
+    pv_step: float = 0.05
+    pv_max_factor: float = 3.0
+    pv_tolerance: float = 0.005
+    pv_margin_min_pct: float | None = None
+    qv_v_min_pu: float = 0.6
+    qv_v_max_pu: float = 1.2
+    qv_v_step_pu: float = 0.01
+    qv_margin_min_mvar: float | None = None
+
+
+def voltage_stability(cfg: dict) -> VoltageStability:
+    """Configuration of [voltage_stability]; missing values take the default."""
+    return VoltageStability(**cfg.get("voltage_stability", {}))
+
+
+@dataclass(frozen=True)
 class Dynamics:
     """RMS simulation settings and frequency limits (section [dynamics]).
 

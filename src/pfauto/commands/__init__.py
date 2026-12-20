@@ -28,6 +28,8 @@ COMMANDS: dict[str, str] = {
     "hosting-capacity": "how many MW of new generation fit at each bus (N and N-1)",
     "transient-stability": "RMS: three-phase fault, clearing times and critical clearing time",
     "frequency-response": "RMS: loss of a generator, frequency nadir, RoCoF and final value",
+    "pv-curve": "PV curve: how much the demand can grow before voltage collapse",
+    "qv-curve": "QV curve: reactive power margin at a bus before voltage collapse",
     "prune": "which elements can be removed without violations",
     "run-opf": "optimal power flow (minimum losses) against the manual dispatch",
     "quasi-dynamic": "quasi-dynamic simulation with hourly load and RES series",

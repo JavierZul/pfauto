@@ -175,17 +175,17 @@ def candidate_buses(app, names: list[str] | None = None,
 
 
 @contextmanager
-def probe_generator(app, bus, s_mva: float):
-    """Temporary ElmGenstat at `bus` with P = 0 and cos phi = 1; deleted at
-    the end (also from the recycle bin) even after an error."""
+def probe_generator(app, bus, s_mva: float, name: str = PROBE_NAME):
+    """Temporary ElmGenstat `name` at `bus` with P = 0 and cos phi = 1;
+    deleted at the end (also from the recycle bin) even after an error."""
     from pfauto.project import delete_for_good
     grid = bus.GetParent()
-    gen = grid.CreateObject("ElmGenstat", PROBE_NAME)
+    gen = grid.CreateObject("ElmGenstat", name)
     if gen is None:
         raise RuntimeError(f"Could not create the probe generator in {grid.loc_name}")
     cub = None
     try:
-        cub = bus.CreateObject("StaCubic", f"Cub_{PROBE_NAME}")
+        cub = bus.CreateObject("StaCubic", f"Cub_{name}")
         if cub is None:
             raise RuntimeError(f"Could not create the probe cubicle at {bus.loc_name}")
         gen.bus1 = cub
