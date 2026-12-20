@@ -69,3 +69,41 @@ def ik_two_bus(u_nom_kv: float, s_k_grid_mva: float, rx_grid: float,
             "skss1_mva": 3 ** 0.5 * u_nom_kv * ik1,
             "skss2_mva": 3 ** 0.5 * u_nom_kv * ik2,
             "rx2": z2.real / z2.imag}
+
+
+def pv_nose_two_bus(u_nom_kv: float, u_slack_pu: float, r_ohm: float, x_ohm: float,
+                    p_mw: float, q_mvar: float) -> float:
+    """Maximum loading factor (nose of the PV curve) of a two-bus radial
+    whose constant-power load P + jQ is scaled by lambda (cos phi kept).
+
+    The receiving voltage V2 satisfies (line-to-line kV, MW, ohm):
+        V2^4 + (2 (P R + Q X) - V1^2) V2^2 + (P^2 + Q^2) |Z|^2 = 0
+    and has a real solution while the discriminant is >= 0, i.e. up to
+        lambda_max = V1^2 / (2 (P R + Q X) + 2 |S| |Z|).
+    """
+    v1 = u_slack_pu * u_nom_kv
+    z = abs(complex(r_ohm, x_ohm))
+    s = abs(complex(p_mw, q_mvar))
+    return v1 ** 2 / (2 * (p_mw * r_ohm + q_mvar * x_ohm) + 2 * s * z)
+
+
+def qv_two_bus(u_nom_kv: float, u_slack_pu: float, r_ohm: float, x_ohm: float,
+               p_mw: float, q_mvar: float, u2_pu: float) -> float | None:
+    """Reactive power [Mvar] that a source at bus 2 has to inject to hold
+    its voltage at `u2_pu`, with the constant-power load P + jQ there (one
+    point of the QV curve). None if no load flow solution exists.
+
+    With V1 = a, V2 = b (line-to-line kV) the reactive power Qr that the line
+    delivers to bus 2 while delivering P solves
+        |Z|^2 Qr^2 + 2 X b^2 Qr + (P R + b^2)^2 + P^2 X^2 - a^2 b^2 = 0;
+    the larger root is the normal (small angle) solution. Q injected = Q - Qr.
+    """
+    a = u_slack_pu * u_nom_kv
+    b = u2_pu * u_nom_kv
+    z2 = r_ohm ** 2 + x_ohm ** 2
+    disc = (x_ohm * b ** 2) ** 2 - z2 * ((p_mw * r_ohm + b ** 2) ** 2
+                                         + (p_mw * x_ohm) ** 2 - a ** 2 * b ** 2)
+    if disc < 0:
+        return None
+    q_received = (-x_ohm * b ** 2 + disc ** 0.5) / z2
+    return q_mvar - q_received
