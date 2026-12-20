@@ -314,3 +314,27 @@ def test_rms_session_reads_the_output_window(monkeypatch):
         s.run(tstop=1.0)
         assert s.messages == ["No convergence"] and s.tstop == 1.0
     assert log["cleared"] == 1
+
+
+def test_message_time_formats_of_the_output_window():
+    assert dy.message_time("warn - (t=28:572 s) No convergence. Maximum number") == 28.572
+    assert dy.message_time("info - (t=-100:000 ms) Executing simulation...") == -0.1
+    assert dy.message_time("info - (t=03:20:00 min) Simulation successfully executed.") == 200.0
+    assert dy.message_time("info - Newton-Raphson converged with 3 iterations.") is None
+
+
+def test_real_pf_message_and_frequency_summary_columns():
+    lines = ["info - Calculating initial conditions...",
+             "info - Newton-Raphson converged with 3 iterations.",
+             "warn - (t=28:572 s) No convergence. Maximum number of whole system iterations "
+             "has been reached without convergence of network model equations.",
+             "info - (t=03:20:00 min) Simulation successfully executed."]
+    df = _signals(t_end=200.0)
+    check = dy.simulation_check(df, lines, tstop=200.0)
+    assert check["no_convergence_warnings"] == 1 and check["t_first_no_convergence_s"] == 28.572
+    summary = dy.with_simulation_check(dy.frequency_summary(df, Dynamics()), check)
+    assert summary["status"].str.endswith(dy.NO_CONVERGENCE).all()
+    assert (summary["t_first_no_convergence_s"] == 28.572).all()
+    ok = dy.with_simulation_check(dy.frequency_summary(df, Dynamics()),
+                                  dy.simulation_check(df, lines[:2], tstop=200.0))
+    assert set(dy.SIMULATION_COLUMNS) <= set(ok.columns) and (ok["simulation"] == dy.OK).all()

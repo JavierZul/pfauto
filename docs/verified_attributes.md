@@ -444,17 +444,49 @@ step. Tripping that machine (400 MW, `EvtOutage`) moves the frequency only
 to 49.96 Hz, because the external grid has infinite inertia. ComInc took
 0.01-0.08 s and ComSim **0.01-0.02 s per simulated second**.
 
+#### Three-winding transformers and shunts for the pandapower export (verified 2026-12-20)
+
+Checked on a scratch project (132 kV slack, two lines, series reactor and
+capacitor, ElmTr3 132/33/11 kV 100/60/40 MVA with an HV tap at +2, shunt
+capacitor and reactor, loads; removed for good). Names listed from
+`datascheme.db` (TypTr3 = ClassId 1090, 151 attributes; it stores no
+descriptions or units) and confirmed on the object with `HasAttribute`,
+`GetAttributeDescription` and `GetAttributeUnit`.
+
+| Class | Attribute | Notes |
+|---|---|---|
+| `TypTr3` | `pfe` [kW], `curm3` [%] | "Magnetising Impedance: No Load Losses" / "No Load Current". `curmg`, `pfe3`, `curm` do not exist |
+| `TypTr3` | `n3tp0_h`/`_m`/`_l` | "Tap X-Side: Neutral Position" |
+| `TypTr3` | `n3tmn_*`, `n3tmx_*`, `du3tp_*` [%], `ph3tr_*` [deg] | Tap range, additional voltage and phase per tap, per winding |
+| `TypTr3` | `oltc_h`/`_m`/`_l`, `itapos`, `itapzdep`, `itapzside` | On-load tap changer; "Tap Modelled at: Star Point / Terminals"; tap-dependent impedance |
+| `TypTr3` | `i3loc` | Position of the magnetising impedance (star point / HV / MV / LV side) |
+| `TypTr3` | `nt3ag_h`/`_m`/`_l` [*30deg], `tr3cn_h`/`_m`/`_l` | Phase shift and vector group ("YN" by default) |
+| `TypTr3` | `uk0hm`, `uk0ml`, `uk0hl`, `ur0hm`, `ur0ml`, `ur0hl`, `cr0m3` | Zero sequence (not used by the export) |
+| `ElmTr3` | `c:n3tap_h`, `c:n3tap_m`, `c:n3tap_l` | "Current Tap Position (HV/MV/LV)" after the LF |
+| `ElmShnt` | `c:ncapa` | "Number of Stages in Parallel" after the LF (2.0 with `ncapa` = 2) |
+
+Defaults of a new `TypTr3`: `i3loc` = 0 (magnetising branch at the star
+point), `itapos` = 0 (tap at the star point), `itapzdep` = 0, `oltc_h` = 0.
+`ElmTr3` has no `i3loc`/`itapos`.
+
+The descriptions of `uktr3_*`/`pcut3_*` name only the pair of windings, not
+the reference power. The PF vs pandapower comparison settles it (pandapower:
+the smaller rating of each pair): with the tap at the terminals (`itapos` =
+1) and `runpp(trafo3w_losses="star")` PF and pandapower agree exactly
+(ΔU 0.0000 pu at every bus, TR3 HV Q 25.459 / 25.457 Mvar, losses 1.93 /
+1.93 MW); with no-load data 0 and the tap at neutral, too. With PF's
+default tap at the star point and +2 taps of 1.25 %, pandapower with the
+tap at the terminals is 0.003 pu off at MV/LV, and pandapower's
+`tap_at_star_point=True` is 0.025 pu off (it hardly moves the voltage).
+Shunts and series elements agreed within 0.05 MW / 0.4 Mvar (the rest
+follows from the voltage difference).
+
+Output-window messages of an RMS run that does not converge:
+see `docs/powerfactory_notes.md` (RMS simulation).
+
 ### Pending verification
 
-Read by 0.6.1 and not checked yet on PowerFactory (until then `get()` returns
-`None` and 0 is used):
-
-- `TypTr3`: `pfe` (no-load losses, kW), `curm3` (magnetising current, %),
-  `n3tp0_h`/`_m`/`_l` (neutral tap), and whether `uktr3_*`/`pcut3_*` are
-  referred to the smaller rated power of each pair (as pandapower assumes).
-- `ElmTr3`: `c:n3tap_m`, `c:n3tap_l` (LF taps of MV and LV).
-- Wording of the RMS "No convergence" messages in the output window
-  (`analysis.dynamics.NO_CONVERGENCE_PATTERN`).
+Nothing pending.
 
 ## Single-line diagram (IntGrfnet / IntGrf / IntGrfcon), verified 2026-11-11
 

@@ -23,7 +23,9 @@ projects refuse it or need --confirm.
 A run that did not converge ("No convergence" in the output window, e.g.
 a frequency collapse in an island, or a simulation that stopped early) is
 reported and its rows get the status NO_CONVERGENCE: the numbers are not
-reliable.
+reliable (PF goes on after the first "No convergence" and can report
+negative frequencies). Every row has the columns simulation,
+no_convergence_warnings, t_first_no_convergence_s and t_end_s.
 
 It writes output/frequency_<project>_<date>/: frequency_<scenario>.csv
 (summary) and signals_<scenario>.csv. Exit code 2 if a limit is exceeded or
@@ -71,8 +73,10 @@ def main(argv: list[str] | None = None) -> int:
         name = scenario.loc_name if scenario else "active"
         summary, signals, check = dy.frequency_response(app, gen, dyn)
         if check["simulation"] != dy.OK:
+            since = ("" if check["t_first_no_convergence_s"] is None
+                     else f" from t = {check['t_first_no_convergence_s']:g} s")
             print(f"WARNING: {name}: the RMS simulation did not converge ({check['problems']}); "
-                  "its results are not reliable")
+                  f"its results are not reliable{since}")
             if check["first_warning"]:
                 print(f"  first message: {check['first_warning']}")
         summary.to_csv(output / f"frequency_{cli.safe_name(name)}.csv", index=False)

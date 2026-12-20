@@ -12,7 +12,8 @@ from fake_pf import App, Obj, cub  # noqa: E402
 from pfauto.export.pandapower_net import (ExportWarning, PPOptions,  # noqa: E402
                                           build_net, c_nf_per_km, compare_with_pf,
                                           open_switches,
-                                          pp_losses, shunt_values, transformer_3w,
+                                          pp_losses, shunt_values, trafo3w_losses,
+                                          transformer_3w,
                                           vkr_pct)
 from pfauto.reference.analytic import solve_two_bus  # noqa: E402
 
@@ -212,3 +213,16 @@ def test_comparison_includes_series_elements():
     i_ka = max(net.res_impedance.i_from_ka.iloc[0], net.res_impedance.i_to_ka.iloc[0])
     assert row["type"] == "series"
     assert row["loading_pp_pct"] == pytest.approx(100 * i_ka / 0.5)
+
+
+def test_star_point_tap_warns_and_magnetising_position():
+    typ = _tr3_type(n3tmn_h=-8, n3tmx_h=8, n3tp0_h=0, du3tp_h=1.25, itapos=0, i3loc=0)
+    tr = Obj("T3", "ElmTr3", typ_id=typ, n3tap_h=2)
+    with pytest.warns(ExportWarning, match="star point"):
+        transformer_3w(tr)
+    typ._attrs["itapos"] = 1                     # tap at the terminals: exact, no warning
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", ExportWarning)
+        transformer_3w(tr)
+    assert trafo3w_losses(App(ElmTr3=[tr])) == "star"
+    assert trafo3w_losses(App()) == "hv"

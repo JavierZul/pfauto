@@ -12,7 +12,8 @@ losses and exchange with the external grid. With --exclude, the given
 elements are left out of service only in pandapower (variants without
 touching the PF model); the comparison with PF then makes no sense and is
 not done. Three-winding transformers, shunts and series reactors/capacitors
-are included; anything approximated is printed as a note.
+are included; anything approximated is printed as a note, and so is the
+runpp option trafo3w_losses that matches PF's magnetising branch.
 
 It writes to output/pandapower/: <scenario>.json (pandapower network),
 validation_<scenario>_buses.csv / _branches.csv and validation_summary.csv.
@@ -30,7 +31,7 @@ import pandas as pd
 from pfauto import cli, config
 from pfauto.calculations.load_flow import run_load_flow
 from pfauto.export.pandapower_net import (ExportWarning, PPOptions, build_net,
-                                          compare_with_pf)
+                                          compare_with_pf, trafo3w_losses)
 
 TOL_U_PU = 0.005
 TOL_LOSSES = 0.02     # relative
@@ -77,11 +78,15 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 warnings.showwarning(w.message, w.category, w.filename, w.lineno)
         row = {"scenario": name, "removed": "; ".join(args.exclude)}
+        losses_at = trafo3w_losses(app)
+        if losses_at != "hv":
+            print(f"{name}: note: three-winding transformers with the magnetising branch at "
+                  f"'{losses_at}': run pandapower with runpp(..., trafo3w_losses='{losses_at}')")
         try:
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore", FutureWarning)
                 pp.runpp(net, calculate_voltage_angles=True, enforce_q_lims=True,
-                         init="dc", max_iteration=50)
+                         init="dc", max_iteration=50, trafo3w_losses=losses_at)
         except Exception as exc:   # LoadflowNotConverged or others
             print(f"{name}: runpp does not converge ({exc})")
             row["converged"] = False

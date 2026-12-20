@@ -118,6 +118,17 @@ Verified 2026-12-07 (PF 2026 SP3); attribute names in
   convergence" warnings (frequency falling to negative values) all ended
   with code 0 and "Simulation successfully executed". Check `s:outofstep`
   and the output window (`warn` lines, "is not possible").
+- **The "No convergence" message** (verified 2026-12-20, frequency collapse
+  after a trip with `ElmXnet.tag` = 10 s and `K` = 0): `warn - (t=28:572 s)
+  No convergence. Maximum number of whole system iterations has been reached
+  without convergence of network model equations.` It came 6 times in a row
+  (28.572-28.622 s); PF then carried on to 200 s and ended with "info -
+  (t=03:20:00 min) Simulation successfully executed." The signals after the
+  first message are garbage (the bus frequency went to −25 Hz and back to
+  0 Hz). Times in the window are written "SS:mmm s", "SSS:mmm ms" or
+  "MM:SS:hh min". A stable fault run gave 8 `info`/`evt` lines and no
+  `warn`. `app.GetOutputWindow().Clear()` / `GetContent()` work in engine
+  mode (`analysis.dynamics.simulation_check`).
 - **`EvtSwitch` needs a `StaSwitch` in the cubicle**: without one the
   output window says "Switch event '...' is not possible. No valid switch
   found" and the simulation goes on as if nothing happened. Cubicles created
